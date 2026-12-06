@@ -1,223 +1,323 @@
-import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import Lights from './Lights.js';
-import Gift from './Gift.js';
-import ChristmasTree from './ChristmasTree.js';
-import Floor from './Floor.js';
-import Skybox from './Skybox.js';
-import Particles from './Particles.js';
-import Fireflies from './Fireflies.js';
-import { PopArtShader } from './PopArtShader.js';
+import * as THREE from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { globals } from './core/materials.js'
+import { lerp } from './core/utils.js'
+import Sound from './core/Sound.js'
+import Sky from './world/Sky.js'
+import Island from './world/Island.js'
+import Tree from './world/Tree.js'
+import Gifts from './world/Gifts.js'
+import Snowman from './world/Snowman.js'
+import Decor from './world/Decor.js'
+import { Snow, Motes, Bursts, pointUniforms } from './world/Particles.js'
 
-class App {
-    constructor() {
-        if (App.instance) {
-            return App.instance;
-        }
-        App.instance = this;
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 
-        this.canvas = document.querySelector('canvas.webgl');
-        this.scene = new THREE.Scene();
-        // Add fog for atmosphere (deep indigo negative space)
-        this.scene.fog = new THREE.FogExp2(0x06061b, 0.028);
-        
-        this.sizes = {
-            width: window.innerWidth,
-            height: window.innerHeight
-        };
+export default class App {
+    constructor(canvas) {
+        this.canvas = canvas
+        this.sound = new Sound()
 
-        this.initCamera();
-        this.initRenderer();
-        this.initPostProcessing();
-        this.initControls();
-        this.initEventListeners();
+        this.initRenderer()
+        this.initCamera()
+        this.initWorld()
+        this.initInteraction()
+        this.initUI()
 
-        this.lights = new Lights(this.scene);
-        this.gift = new Gift(this.scene, this.camera, this.renderer);
-        this.christmasTree = new ChristmasTree(this.scene, this.camera, this.renderer);
-        this.floor = new Floor(this.scene);
-        this.skybox = new Skybox(this.scene);
-        this.particles = new Particles(this.scene);
-        this.fireflies = new Fireflies(this.scene);
-        this.popArtPass = null;
-        
-        this.loadAssets().then(() => {
-            this.onAssetsLoaded();
-        });
+        this.resize()
+        window.addEventListener('resize', () => this.resize())
 
-        this.clock = new THREE.Clock();
-        this.previousTime = 0;
+        this.start()
+    }
 
-        this.animate();
+    /* ---------------------------------------------------------------- */
+
+    initRenderer() {
+        const dpr = window.devicePixelRatio || 1
+        this.renderer = new THREE.WebGLRenderer({
+            canvas: this.canvas,
+            // On high-DPR screens MSAA costs a lot and buys little
+            antialias: dpr < 2,
+            powerPreference: 'high-performance',
+        })
+        this.renderer.toneMapping = THREE.NeutralToneMapping
+        this.renderer.toneMappingExposure = 1.05
+        this.maxPixelRatio = Math.min(dpr, 2)
+        this.pixelRatio = this.maxPixelRatio
+        this.scene = new THREE.Scene()
     }
 
     initCamera() {
-        this.camera = new THREE.PerspectiveCamera(45, this.sizes.width / this.sizes.height, 0.1, 100);
-        this.camera.position.set(0, 2, 12); // Cinematic framing
-        this.scene.add(this.camera);
+        this.camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.1, 120)
+        this.target = new THREE.Vector3(0, 1.2, 0)
+        this.home = { radius: 21, phi: 1.24, theta: 0.3 }
+
+        this.controls = new OrbitControls(this.camera, this.canvas)
+        this.controls.target.copy(this.target)
+        this.controls.enableDamping = true
+        this.controls.dampingFactor = 0.06
+        this.controls.enablePan = false
+        this.controls.rotateSpeed = 0.55
+        this.controls.zoomSpeed = 0.6
+        this.controls.minPolarAngle = 0.35
+        this.controls.maxPolarAngle = 1.5
+        this.controls.autoRotateSpeed = 0.5 // ~2 minutes per lazy orbit
+        this.controls.enabled = false
+
+        let idleTimer = null
+        this.controls.addEventListener('start', () => {
+            this.controls.autoRotate = false
+            clearTimeout(idleTimer)
+        })
+        this.controls.addEventListener('end', () => {
+            clearTimeout(idleTimer)
+            idleTimer = setTimeout(() => (this.controls.autoRotate = !reducedMotion), 6000)
+        })
     }
 
-    initRenderer() {
-        this.renderer = new THREE.WebGLRenderer({
-            canvas: this.canvas,
-            antialias: true,
-            powerPreference: "high-performance"
-        });
-        this.renderer.shadowMap.enabled = true;
-        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-        this.renderer.setSize(this.sizes.width, this.sizes.height);
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-        
-        // Tone mapping for better lighting
-        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        this.renderer.toneMappingExposure = 1.35;
-    }
+    initWorld() {
+        const scene = this.scene
+        this.sky = new Sky(scene)
+        this.island = new Island(scene)
+        this.tree = new Tree(scene)
+        this.island.addShadow(0, 0, 2.7, 0.55)
 
-    initPostProcessing() {
-        this.composer = new EffectComposer(this.renderer);
-        
-        const renderPass = new RenderPass(this.scene, this.camera);
-        this.composer.addPass(renderPass);
+        this.bursts = new Bursts(scene, { additive: true, gravity: 3.5 })
+        this.puffs = new Bursts(scene, { additive: false, gravity: 2.5, drag: 3, shape: 'puff', count: 160 })
 
-        // Pop-art stylization pass (posterize + halftone + slight RGB split)
-        this.popArtPass = new ShaderPass(PopArtShader);
-        this.popArtPass.material.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
-        this.composer.addPass(this.popArtPass);
+        const ctx = { island: this.island, bursts: this.bursts, puffs: this.puffs, sound: this.sound }
+        this.gifts = new Gifts(scene, ctx)
+        this.snowman = new Snowman(scene, ctx)
+        this.decor = new Decor(scene, ctx)
+        this.snow = new Snow(scene, window.innerWidth < 700 ? 1400 : 2200)
+        this.motes = new Motes(scene)
 
-        const bloomPass = new UnrealBloomPass(
-            new THREE.Vector2(window.innerWidth, window.innerHeight),
-            1.5, // strength
-            0.4, // radius
-            0.85 // threshold
-        );
-        bloomPass.strength = 0.75; // Stronger bulb glow
-        bloomPass.radius = 0.28; // Still fairly tight
-        bloomPass.threshold = 0.78; // Catch emissive bulbs a bit more
-        
-        this.composer.addPass(bloomPass);
-
-        // Vignette Shader
-        const VignetteShader = {
-            uniforms: {
-                "tDiffuse": { value: null },
-                "offset": { value: 1.0 },
-                "darkness": { value: 1.1 }
+        // Tree + star interactions
+        const treeItem = {
+            click: (hit) => {
+                this.tree.poke(this.camera)
+                this.sound.arpeggio()
+                this.bursts.emit(hit.point, {
+                    colors: ['#ffb347', '#ff6b6b', '#ffd56b', '#ff8fc8', '#8fe3ff'],
+                    amount: 22,
+                    speed: 2.6,
+                    up: 1.5,
+                    size: 0.2,
+                })
+                this.puffs.emit(new THREE.Vector3(0, 3.2, 0), {
+                    colors: ['#ffffff', '#eef1ff'],
+                    amount: 30,
+                    speed: 2.4,
+                    up: 0.4,
+                    size: 0.14,
+                    life: 1.3,
+                    spread: 2.2,
+                })
             },
-            vertexShader: [
-                "varying vec2 vUv;",
-                "void main() {",
-                "vUv = uv;",
-                "gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );",
-                "}"
-            ].join("\n"),
-            fragmentShader: [
-                "uniform float offset;",
-                "uniform float darkness;",
-                "uniform sampler2D tDiffuse;",
-                "varying vec2 vUv;",
-                "void main() {",
-                "vec4 texel = texture2D( tDiffuse, vUv );",
-                "vec2 uv = ( vUv - vec2( 0.5 ) ) * vec2( offset );",
-                "gl_FragColor = vec4( mix( texel.rgb, vec3( 1.0 - darkness ), dot( uv, uv ) ), texel.a );",
-                "}"
-            ].join("\n")
-        };
+        }
+        const starItem = {
+            click: () => {
+                this.tree.pokeStar()
+                this.sound.sparkle()
+                this.bursts.emit(this.tree.starWorldPosition, {
+                    colors: ['#ffd166', '#fff3c4', '#ffb347'],
+                    amount: 40,
+                    speed: 4,
+                    up: 1.2,
+                    size: 0.26,
+                    life: 1.4,
+                })
+            },
+        }
+        this.tree.body.userData.interactive = treeItem
+        this.tree.bulbs.userData.interactive = treeItem
+        this.tree.baubles.userData.interactive = treeItem
+        this.tree.starMesh.userData.interactive = starItem
 
-        const vignettePass = new ShaderPass(VignetteShader);
-        this.composer.addPass(vignettePass);
+        this.interactives = []
+        scene.traverse((o) => o.isMesh && o.userData.interactive && this.interactives.push(o))
     }
 
-    initControls() {
-        this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-        this.controls.target.set(0, 1.5, 0); // Look at the tree center
-        this.controls.enableDamping = true;
-        this.controls.dampingFactor = 0.02; // Smoother damping
-        this.controls.minDistance = 5;
-        this.controls.maxDistance = 15;
-        this.controls.maxPolarAngle = Math.PI / 2 - 0.05; // Don't go below ground
-        this.controls.autoRotate = true;
-        this.controls.autoRotateSpeed = 0.3; // Slower, more cinematic rotation
+    /* ---------------------------------------------------------------- */
+
+    initInteraction() {
+        this.raycaster = new THREE.Raycaster()
+        this.pointer = new THREE.Vector2(10, 10)
+        this.hovered = null
+        this.hoverDirty = false
+        let down = null
+
+        this.canvas.addEventListener('pointermove', (e) => {
+            this.setPointer(e)
+            this.hoverDirty = e.pointerType === 'mouse'
+        })
+        this.canvas.addEventListener('pointerdown', (e) => {
+            this.sound.unlock()
+            down = { x: e.clientX, y: e.clientY, t: performance.now() }
+        })
+        this.canvas.addEventListener('pointerup', (e) => {
+            if (!down) return
+            const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y)
+            const quick = performance.now() - down.t < 600
+            down = null
+            if (moved > 8 || !quick || this.intro) return
+            this.setPointer(e)
+            const hit = this.pick()
+            if (hit) hit.object.userData.interactive.click(hit)
+        })
+        this.canvas.addEventListener('pointerleave', () => {
+            this.pointer.set(10, 10)
+            this.hoverDirty = true
+        })
     }
 
-    initEventListeners() {
-        window.addEventListener('resize', () => {
-            this.sizes.width = window.innerWidth;
-            this.sizes.height = window.innerHeight;
-
-            this.camera.aspect = this.sizes.width / this.sizes.height;
-            this.camera.updateProjectionMatrix();
-
-            this.renderer.setSize(this.sizes.width, this.sizes.height);
-            this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-            
-            this.composer.setSize(this.sizes.width, this.sizes.height);
-            this.composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-
-            if (this.popArtPass?.material?.uniforms?.uResolution) {
-                this.popArtPass.material.uniforms.uResolution.value.set(this.sizes.width, this.sizes.height);
-            }
-        });
+    setPointer(e) {
+        this.pointer.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1)
     }
 
-    loadAssets() {
-        return Promise.all([
-            this.lights.load(),
-            this.gift.load(),
-            this.christmasTree.load(),
-            this.floor.load(),
-            this.skybox.load(),
-            this.particles.load(),
-            this.fireflies.load()
-        ]);
+    pick() {
+        this.raycaster.setFromCamera(this.pointer, this.camera)
+        return this.raycaster.intersectObjects(this.interactives, false)[0] || null
     }
 
-    onAssetsLoaded() {
-        const loadingScreen = document.getElementById('loading-screen');
-        if(loadingScreen) loadingScreen.style.display = 'none';
+    updateHover() {
+        if (!this.hoverDirty) return
+        this.hoverDirty = false
+        const hit = this.intro ? null : this.pick()
+        const item = hit ? hit.object.userData.interactive : null
+        if (item === this.hovered) return
+        if (this.hovered?.bouncy) this.hovered.bouncy.hoverTarget = 0
+        this.hovered = item
+        if (item?.bouncy) item.bouncy.hoverTarget = 1
+        this.canvas.style.cursor = item ? 'pointer' : ''
     }
 
-    animate() {
-        const elapsedTime = this.clock.getElapsedTime();
-        let deltaTime = elapsedTime - this.previousTime;
-        this.previousTime = elapsedTime;
+    /* ---------------------------------------------------------------- */
 
-        // Cap deltaTime to prevent huge jumps (e.g. when tab is inactive)
-        if (deltaTime > 0.1) deltaTime = 0.1;
+    initUI() {
+        this.loader = document.getElementById('loader')
+        const button = document.querySelector('.sound-toggle')
+        button.addEventListener('click', () => {
+            this.sound.unlock()
+            this.sound.toggle()
+        })
+        this.sound.onChange((on) => {
+            button.setAttribute('aria-pressed', String(on))
+            button.setAttribute('aria-label', on ? 'Mute sound' : 'Unmute sound')
+            button.classList.toggle('is-off', !on)
+        })
+    }
 
-        if (this.gift) {
-            this.gift.update(deltaTime, elapsedTime);
+    /* ---------------------------------------------------------------- */
+
+    resize() {
+        const w = window.innerWidth
+        const h = window.innerHeight
+        const aspect = w / h
+        this.camera.aspect = aspect
+        this.camera.updateProjectionMatrix()
+
+        // Frame the island nicely on tall phones too
+        this.home.radius = (this.home.baseRadius ??= this.home.radius) * Math.max(1, 0.75 / aspect)
+        this.controls.minDistance = this.home.radius * 0.55
+        this.controls.maxDistance = this.home.radius * 1.35
+
+        this.renderer.setPixelRatio(this.pixelRatio)
+        this.renderer.setSize(w, h)
+        pointUniforms.uResY.value = h * this.pixelRatio
+    }
+
+    setPixelRatio(pr) {
+        this.pixelRatio = pr
+        this.resize()
+    }
+
+    /** Drop resolution a notch if we can't hold a smooth frame rate */
+    adaptQuality(dt) {
+        this.perf ??= { time: 0, frames: 0, warmup: 3 }
+        const p = this.perf
+        if (p.warmup > 0) {
+            p.warmup -= dt
+            return
+        }
+        p.time += dt
+        p.frames++
+        if (p.time < 2) return
+        const avg = p.time / p.frames
+        p.time = 0
+        p.frames = 0
+        if (avg > 1 / 42 && this.pixelRatio > 1) this.setPixelRatio(Math.max(1, this.pixelRatio - 0.25))
+    }
+
+    /* ---------------------------------------------------------------- */
+
+    placeCamera(radius, phi, theta) {
+        this.camera.position.setFromSphericalCoords(radius, phi, theta).add(this.target)
+        this.camera.lookAt(this.target)
+    }
+
+    async start() {
+        const { radius, theta } = this.home
+        this.intro = reducedMotion ? null : { t: 0, duration: 3.4, from: { radius: radius * 2.3, phi: 0.55, theta: theta - 1.6 } }
+        if (this.intro) this.placeCamera(this.intro.from.radius, this.intro.from.phi, this.intro.from.theta)
+        else this.finishIntro()
+
+        // Compile every shader up-front so the first frames don't hitch
+        try {
+            await this.renderer.compileAsync(this.scene, this.camera)
+        } catch (e) {
+            console.warn('compileAsync unavailable, compiling lazily', e)
         }
 
-        if (this.christmasTree) {
-            this.christmasTree.update(deltaTime);
+        this.last = performance.now()
+        this.renderer.setAnimationLoop(() => this.tick())
+
+        requestAnimationFrame(() => {
+            this.loader?.classList.add('is-hidden')
+            document.body.classList.add('is-ready')
+        })
+    }
+
+    finishIntro() {
+        this.intro = null
+        this.placeCamera(this.home.radius, this.home.phi, this.home.theta)
+        this.controls.enabled = true
+        this.controls.autoRotate = !reducedMotion
+        this.controls.update()
+    }
+
+    tick() {
+        const now = performance.now()
+        const dt = Math.min((now - this.last) / 1000, 1 / 20)
+        this.last = now
+        globals.uTime.value += dt
+        const time = globals.uTime.value
+
+        if (this.intro) {
+            const it = this.intro
+            it.t += dt
+            const k = easeInOutCubic(Math.min(it.t / it.duration, 1))
+            this.placeCamera(
+                lerp(it.from.radius, this.home.radius, k),
+                lerp(it.from.phi, this.home.phi, k),
+                lerp(it.from.theta, this.home.theta, k)
+            )
+            if (it.t >= it.duration) this.finishIntro()
+        } else {
+            this.controls.update(dt)
         }
 
-        if (this.particles) {
-            this.particles.update(deltaTime);
-        }
+        this.updateHover()
+        this.tree.update(dt, time)
+        this.gifts.update(dt)
+        this.snowman.update(dt, time, this.camera)
+        this.decor.update(dt, time)
+        this.bursts.update(dt)
+        this.puffs.update(dt)
+        this.sky.update(this.camera)
 
-        if (this.fireflies) {
-            this.fireflies.update(deltaTime, elapsedTime);
-        }
-
-        if (this.floor) {
-            this.floor.update(this.camera);
-        }
-
-        if (this.popArtPass?.material?.uniforms?.uTime) {
-            this.popArtPass.material.uniforms.uTime.value = elapsedTime;
-        }
-
-        this.controls.update();
-        // this.renderer.render(this.scene, this.camera);
-        this.composer.render();
-
-        requestAnimationFrame(() => this.animate());
+        this.renderer.render(this.scene, this.camera)
+        this.adaptQuality(dt)
     }
 }
-
-export default App;

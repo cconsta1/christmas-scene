@@ -1,0 +1,358 @@
+import * as THREE from 'three'
+import { globals } from '../core/materials.js'
+import { rng } from '../core/utils.js'
+
+/** Shared by all point materials so sizes are in world units at any DPR */
+export const pointUniforms = {
+    uResY: { value: window.innerHeight },
+}
+
+const sizeGLSL = /* glsl */ `
+    uniform float uResY;
+    float worldPointSize(float size, vec4 mv) {
+        return size * projectionMatrix[1][1] * uResY * 0.5 / -mv.z;
+    }
+`
+
+/* ------------------------------------------------------------------ */
+/* Halos: soft additive glows for bulbs, the star, lanterns            */
+/* ------------------------------------------------------------------ */
+
+const haloMaterialCache = new Map()
+
+export function haloMaterial(intensity = 1) {
+    if (haloMaterialCache.has(intensity)) return haloMaterialCache.get(intensity)
+    const material = new THREE.ShaderMaterial({
+        uniforms: {
+            uTime: globals.uTime,
+            uFlash: globals.uFlash,
+            uFlashY: globals.uFlashY,
+            uResY: pointUniforms.uResY,
+            uIntensity: { value: intensity },
+        },
+        vertexShader: /* glsl */ `
+            uniform float uTime;
+            uniform float uFlash;
+            uniform float uFlashY;
+            ${sizeGLSL}
+            attribute vec3 aColor;
+            attribute float aSize;
+            attribute float aPhase;
+            varying vec3 vColor;
+            varying float vAlpha;
+
+            void main() {
+                vec4 mv = modelViewMatrix * vec4(position, 1.0);
+                gl_Position = projectionMatrix * mv;
+                float tw = aPhase < 0.0 ? 1.0 : 0.55 + 0.45 * sin(uTime * (1.4 + aPhase * 2.2) + aPhase * 6.2831);
+                float d = (position.y - uFlashY) * 1.6;
+                tw += uFlash * exp(-d * d) * 2.5;
+                vAlpha = tw;
+                vColor = aColor;
+                gl_PointSize = worldPointSize(aSize * (0.85 + 0.15 * tw), mv);
+            }
+        `,
+        fragmentShader: /* glsl */ `
+            uniform float uIntensity;
+            varying vec3 vColor;
+            varying float vAlpha;
+            void main() {
+                float d = length(gl_PointCoord - 0.5) * 2.0;
+                float a = pow(max(1.0 - d, 0.0), 2.6);
+                gl_FragColor = vec4(vColor * a * vAlpha * uIntensity, 1.0);
+                #include <colorspace_fragment>
+            }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+    })
+    haloMaterialCache.set(intensity, material)
+    return material
+}
+
+/** Build a Points object of halos from [{ position, color, size, phase }] */
+export function createHalos(list, intensity = 1) {
+    const geometry = new THREE.BufferGeometry()
+    const pos = new Float32Array(list.length * 3)
+    const col = new Float32Array(list.length * 3)
+    const size = new Float32Array(list.length)
+    const phase = new Float32Array(list.length)
+    const c = new THREE.Color()
+    list.forEach((h, i) => {
+        pos.set([h.position.x, h.position.y, h.position.z], i * 3)
+        c.set(h.color)
+        col.set([c.r, c.g, c.b], i * 3)
+        size[i] = h.size
+        phase[i] = h.phase ?? -1
+    })
+    geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    geometry.setAttribute('aColor', new THREE.BufferAttribute(col, 3))
+    geometry.setAttribute('aSize', new THREE.BufferAttribute(size, 1))
+    geometry.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1))
+    const points = new THREE.Points(geometry, haloMaterial(intensity))
+    points.renderOrder = 10
+    return points
+}
+
+/* ------------------------------------------------------------------ */
+/* Snow: fully GPU-animated, zero CPU work per frame                   */
+/* ------------------------------------------------------------------ */
+
+export class Snow {
+    constructor(scene, count = 2200) {
+        const random = rng(42)
+        const seeds = new Float32Array(count * 3)
+        const sizes = new Float32Array(count)
+        for (let i = 0; i < count; i++) {
+            seeds[i * 3] = random() * 2 - 1
+            seeds[i * 3 + 1] = random()
+            seeds[i * 3 + 2] = random() * 2 - 1
+            sizes[i] = random()
+        }
+        const geometry = new THREE.BufferGeometry()
+        geometry.setAttribute('position', new THREE.BufferAttribute(seeds, 3))
+        geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1))
+
+        const material = new THREE.ShaderMaterial({
+            uniforms: {
+                uTime: globals.uTime,
+                uResY: pointUniforms.uResY,
+                uColor: { value: new THREE.Color('#f4f2ff') },
+            },
+            vertexShader: /* glsl */ `
+                uniform float uTime;
+                ${sizeGLSL}
+                attribute float aSize;
+                varying float vAlpha;
+                const float HEIGHT = 17.0;
+
+                void main() {
+                    float speed = 0.35 + aSize * 0.35;
+                    float y = mod(position.y * HEIGHT - uTime * speed, HEIGHT) - 5.5;
+                    float t = uTime * (0.5 + aSize * 0.5) + position.y * 40.0;
+                    vec3 p = vec3(position.x * 13.0, y, position.z * 13.0);
+                    p.x += sin(t) * 0.3 + sin(uTime * 0.13 + y * 0.2) * 0.6;
+                    p.z += cos(t * 0.8) * 0.25;
+
+                    vec4 mv = viewMatrix * vec4(p, 1.0);
+                    gl_Position = projectionMatrix * mv;
+                    gl_PointSize = min(worldPointSize(0.045 + aSize * 0.07, mv), 22.0);
+
+                    vAlpha = smoothstep(2.0, 6.0, -mv.z)
+                           * smoothstep(-5.5, -3.5, y)
+                           * (1.0 - smoothstep(HEIGHT - 8.0, HEIGHT - 5.5, y));
+                }
+            `,
+            fragmentShader: /* glsl */ `
+                uniform vec3 uColor;
+                varying float vAlpha;
+                void main() {
+                    float d = length(gl_PointCoord - 0.5);
+                    float a = smoothstep(0.5, 0.18, d) * vAlpha * 0.95;
+                    if (a < 0.01) discard;
+                    gl_FragColor = vec4(uColor, a);
+                    #include <colorspace_fragment>
+                }
+            `,
+            transparent: true,
+            depthWrite: false,
+            toneMapped: false,
+        })
+
+        this.points = new THREE.Points(geometry, material)
+        this.points.frustumCulled = false
+        this.points.renderOrder = 20
+        scene.add(this.points)
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Motes: warm floating fairy dust around the tree                     */
+/* ------------------------------------------------------------------ */
+
+export class Motes {
+    constructor(scene, count = 70) {
+        const random = rng(7)
+        const pos = new Float32Array(count * 3)
+        const phase = new Float32Array(count)
+        for (let i = 0; i < count; i++) {
+            const a = random() * Math.PI * 2
+            const r = 1.6 + random() * 3.4
+            pos.set([Math.cos(a) * r, 0.3 + random() * 4.2, Math.sin(a) * r], i * 3)
+            phase[i] = random()
+        }
+        const geometry = new THREE.BufferGeometry()
+        geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+        geometry.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1))
+
+        const material = new THREE.ShaderMaterial({
+            uniforms: {
+                uTime: globals.uTime,
+                uResY: pointUniforms.uResY,
+                uColor: { value: new THREE.Color('#ffcf7a') },
+            },
+            vertexShader: /* glsl */ `
+                uniform float uTime;
+                ${sizeGLSL}
+                attribute float aPhase;
+                varying float vAlpha;
+                void main() {
+                    float t = uTime * 0.5 + aPhase * 50.0;
+                    vec3 p = position + vec3(sin(t * 0.8) * 0.35, sin(t * 1.1) * 0.25, cos(t * 0.7) * 0.35);
+                    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+                    gl_Position = projectionMatrix * mv;
+                    vAlpha = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * 1.7 + aPhase * 30.0), 3.0);
+                    gl_PointSize = worldPointSize(0.16, mv);
+                }
+            `,
+            fragmentShader: /* glsl */ `
+                uniform vec3 uColor;
+                varying float vAlpha;
+                void main() {
+                    float d = length(gl_PointCoord - 0.5) * 2.0;
+                    float a = pow(max(1.0 - d, 0.0), 3.0) * vAlpha;
+                    gl_FragColor = vec4(uColor * a * 1.4, 1.0);
+                    #include <colorspace_fragment>
+                }
+            `,
+            transparent: true,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+            toneMapped: false,
+        })
+
+        this.points = new THREE.Points(geometry, material)
+        this.points.renderOrder = 15
+        scene.add(this.points)
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Bursts: pooled particles for click feedback (sparkles & snow puffs) */
+/* ------------------------------------------------------------------ */
+
+export class Bursts {
+    constructor(scene, { count = 256, additive = true, gravity = 4, drag = 1.6, shape = 'sparkle' } = {}) {
+        this.count = count
+        this.gravity = gravity
+        this.drag = drag
+        this.cursor = 0
+        this.alive = 0
+        this.pos = new Float32Array(count * 3)
+        this.vel = new Float32Array(count * 3)
+        this.life = new Float32Array(count)
+        this.maxLife = new Float32Array(count).fill(1)
+        this.baseSize = new Float32Array(count)
+        this.size = new Float32Array(count)
+        this.col = new Float32Array(count * 3)
+
+        const geometry = new THREE.BufferGeometry()
+        this.posAttr = new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage)
+        this.sizeAttr = new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage)
+        this.colAttr = new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage)
+        geometry.setAttribute('position', this.posAttr)
+        geometry.setAttribute('aSize', this.sizeAttr)
+        geometry.setAttribute('aColor', this.colAttr)
+
+        const shapeGLSL =
+            shape === 'sparkle'
+                ? /* glsl */ `
+                vec2 c = gl_PointCoord - 0.5;
+                float d = length(c);
+                float core = smoothstep(0.22, 0.0, d);
+                float rays = max(smoothstep(0.07, 0.0, abs(c.x)), smoothstep(0.07, 0.0, abs(c.y))) * smoothstep(0.5, 0.0, d);
+                float a = max(core, rays);
+                gl_FragColor = vec4(vColor * a * 1.6, 1.0);`
+                : /* glsl */ `
+                float d = length(gl_PointCoord - 0.5);
+                float a = smoothstep(0.5, 0.2, d);
+                if (a < 0.01) discard;
+                gl_FragColor = vec4(vColor, a * 0.9);`
+
+        const material = new THREE.ShaderMaterial({
+            uniforms: { uResY: pointUniforms.uResY },
+            vertexShader: /* glsl */ `
+                ${sizeGLSL}
+                attribute float aSize;
+                attribute vec3 aColor;
+                varying vec3 vColor;
+                void main() {
+                    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+                    gl_Position = projectionMatrix * mv;
+                    gl_PointSize = worldPointSize(aSize, mv);
+                    vColor = aColor;
+                }
+            `,
+            fragmentShader: /* glsl */ `
+                varying vec3 vColor;
+                void main() {
+                    ${shapeGLSL}
+                    #include <colorspace_fragment>
+                }
+            `,
+            transparent: true,
+            depthWrite: false,
+            blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+            toneMapped: false,
+        })
+
+        this.points = new THREE.Points(geometry, material)
+        this.points.frustumCulled = false
+        this.points.renderOrder = 30
+        scene.add(this.points)
+    }
+
+    emit(origin, { colors = ['#ffffff'], amount = 24, speed = 3, up = 2.5, size = 0.18, life = 1.1, spread = 0.2 } = {}) {
+        const c = new THREE.Color()
+        for (let k = 0; k < amount; k++) {
+            const i = this.cursor
+            this.cursor = (this.cursor + 1) % this.count
+            const a = Math.random() * Math.PI * 2
+            const u = Math.random() * 2 - 1
+            const s = Math.sqrt(1 - u * u)
+            const v = speed * (0.4 + Math.random() * 0.6)
+            this.pos[i * 3] = origin.x + (Math.random() - 0.5) * spread
+            this.pos[i * 3 + 1] = origin.y + (Math.random() - 0.5) * spread
+            this.pos[i * 3 + 2] = origin.z + (Math.random() - 0.5) * spread
+            this.vel[i * 3] = Math.cos(a) * s * v
+            this.vel[i * 3 + 1] = Math.abs(u) * v * 0.6 + up * (0.6 + Math.random() * 0.4)
+            this.vel[i * 3 + 2] = Math.sin(a) * s * v
+            this.maxLife[i] = life * (0.6 + Math.random() * 0.6)
+            this.life[i] = this.maxLife[i]
+            this.baseSize[i] = size * (0.6 + Math.random() * 0.8)
+            c.set(colors[Math.floor(Math.random() * colors.length)])
+            this.col[i * 3] = c.r
+            this.col[i * 3 + 1] = c.g
+            this.col[i * 3 + 2] = c.b
+        }
+        this.alive = this.count
+        this.colAttr.needsUpdate = true
+    }
+
+    update(dt) {
+        if (!this.alive) return
+        let alive = 0
+        const damp = Math.exp(-this.drag * dt)
+        for (let i = 0; i < this.count; i++) {
+            if (this.life[i] <= 0) {
+                this.size[i] = 0
+                continue
+            }
+            alive++
+            this.life[i] -= dt
+            this.vel[i * 3] *= damp
+            this.vel[i * 3 + 1] = this.vel[i * 3 + 1] * damp - this.gravity * dt
+            this.vel[i * 3 + 2] *= damp
+            this.pos[i * 3] += this.vel[i * 3] * dt
+            this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt
+            this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt
+            const t = Math.max(this.life[i] / this.maxLife[i], 0)
+            this.size[i] = this.baseSize[i] * Math.sin(Math.min(t * 3.0, 1) * Math.PI * 0.5) * (0.5 + 0.5 * t)
+        }
+        this.alive = alive
+        this.posAttr.needsUpdate = true
+        this.sizeAttr.needsUpdate = true
+    }
+}

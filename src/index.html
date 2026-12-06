@@ -1,24 +1,32 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pop-Art Winter Tribute Scene</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#1a1540">
+    <meta name="description" content="A tiny, cozy snowy island with a twinkly Christmas tree. Poke everything.">
+    <title>A Cozy Little Christmas</title>
     <link rel="stylesheet" href="./style.css">
 </head>
-
 <body>
-    <!-- Loading screen start -->
-    <div id="loading-screen">
-        <div class="loader-content">
-            <div class="spinner"></div>
-            <div class="loading-text">Loading Experience...</div>
-        </div>
+    <canvas class="webgl" aria-label="A floating snowy island with a glowing Christmas tree, gifts, lanterns and a snowman"></canvas>
+
+    <div class="ui">
+        <button class="sound-toggle" type="button" aria-pressed="true" aria-label="Mute sound">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                <path class="speaker" d="M4 9.5h3.2L11.5 6v12l-4.3-3.5H4z" />
+                <path class="wave wave-1" d="M14.5 9.2a4 4 0 0 1 0 5.6" />
+                <path class="wave wave-2" d="M17 6.8a7.5 7.5 0 0 1 0 10.4" />
+                <path class="mute" d="M15 9.5l5 5m0-5l-5 5" />
+            </svg>
+        </button>
     </div>
-    <!-- Loading screen end -->
-    <canvas class="webgl"></canvas>
+
+    <div id="loader" role="status" aria-label="Loading">
+        <div class="dots"><span></span><span></span><span></span></div>
+    </div>
+
+    <noscript>This little scene needs JavaScript and WebGL to run.</noscript>
     <script type="module" src="./main.js"></script>
 </body>
-
 </html>

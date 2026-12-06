@@ -1,5 +1,22 @@
+# dependencies
 node_modules/
+
+# build output
 dist/
-.DS_Store
+.vite/
+
+# logs
+*.log
+npm-debug.log*
+
+# environment
 .env
+.env.*
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# deploy
 .vercel

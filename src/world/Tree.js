@@ -1,0 +1,189 @@
+import * as THREE from 'three'
+import { cozyMaterial, globals } from '../core/materials.js'
+import { buildPine, rng } from '../core/utils.js'
+import { createHalos } from './Particles.js'
+
+const TIERS = [
+    { y: 0.55, radius: 2.0, height: 1.9, scallops: 10, phase: 0.0 },
+    { y: 1.3, radius: 1.65, height: 1.75, scallops: 9, phase: 1.1 },
+    { y: 2.05, radius: 1.3, height: 1.5, scallops: 8, phase: 2.3 },
+    { y: 2.75, radius: 0.95, height: 1.25, scallops: 7, phase: 0.7 },
+    { y: 3.35, radius: 0.6, height: 1.0, scallops: 6, phase: 1.9 },
+]
+const TOP = 4.35
+
+const BULB_COLORS = ['#ffb347', '#ff6b6b', '#ffd56b', '#ff8fc8', '#ffb347', '#8fe3ff', '#fff0c2']
+const BAUBLE_COLORS = ['#e84a5f', '#ffc145', '#3fb8af', '#ff8fab', '#fff1d0', '#7d6bff']
+
+export default class Tree {
+    constructor(scene) {
+        this.group = new THREE.Group()
+        scene.add(this.group)
+        const random = rng(2024)
+
+        // Body
+        const body = buildPine({
+            tiers: TIERS,
+            trunk: { radius: 0.32, height: 0.8, color: '#8a5a3c' },
+            dark: '#174f45',
+            light: '#63c48f',
+            radialSegments: 80,
+        })
+        this.body = new THREE.Mesh(body, cozyMaterial({ vertexColors: true, rim: 0.22 }))
+        this.group.add(this.body)
+
+        // Bulbs sit on the frill tips, baubles between them
+        const bulbs = []
+        const baubles = []
+        TIERS.forEach((t, ti) => {
+            for (let k = 0; k < t.scallops; k++) {
+                const a = (Math.PI / 2 - t.phase + Math.PI * 2 * k) / t.scallops
+                const r = t.radius * 1.07 + 0.02
+                bulbs.push({
+                    pos: new THREE.Vector3(Math.cos(a) * r, t.y - 0.22, Math.sin(a) * r),
+                    color: BULB_COLORS[(k + ti * 3) % BULB_COLORS.length],
+                    phase: random(),
+                })
+                if (k % 2 === 0) {
+                    const f = 0.28 + random() * 0.12
+                    const ba = a + Math.PI / t.scallops
+                    const br = t.radius * (1 - f) + 0.06
+                    baubles.push({
+                        pos: new THREE.Vector3(Math.cos(ba) * br, t.y + f * t.height, Math.sin(ba) * br),
+                        color: BAUBLE_COLORS[Math.floor(random() * BAUBLE_COLORS.length)],
+                        scale: 0.11 + random() * 0.04,
+                    })
+                }
+            }
+        })
+
+        this.bulbs = this.instanced(
+            new THREE.IcosahedronGeometry(0.075, 2),
+            cozyMaterial({ bulb: true }),
+            bulbs.map((b) => ({ ...b, scale: 1 }))
+        )
+        this.group.add(this.bulbs)
+
+        this.baubles = this.instanced(
+            new THREE.IcosahedronGeometry(1, 3),
+            cozyMaterial({ tint: true, spec: true, rim: 0.3 }),
+            baubles.map((b) => ({ ...b, phase: 0 }))
+        )
+        this.group.add(this.baubles)
+
+        this.group.add(
+            createHalos(
+                bulbs.map((b) => ({ position: b.pos, color: b.color, size: 0.62, phase: b.phase })),
+                0.9
+            )
+        )
+
+        // Star
+        this.star = new THREE.Group()
+        this.star.position.y = TOP + 0.28
+        const starMesh = new THREE.Mesh(this.starGeometry(), cozyMaterial({ color: '#ffcf5a', emissive: 0.75, spec: true, rim: 0.5 }))
+        this.star.add(starMesh)
+        this.star.add(
+            createHalos(
+                [
+                    { position: new THREE.Vector3(), color: '#ffcc66', size: 2.6 },
+                    { position: new THREE.Vector3(), color: '#fff3c4', size: 0.9 },
+                ],
+                0.65
+            )
+        )
+        this.group.add(this.star)
+        this.starMesh = starMesh
+        this.starSpin = 0
+        this.starSpinV = 0.6
+        this.starPulse = 0
+
+        // Wobble spring (when poked)
+        this.wobble = 0
+        this.wobbleV = 0
+        this.wobbleAxis = new THREE.Vector3(1, 0, 0)
+        this.flashTime = Infinity
+    }
+
+    instanced(geometry, material, items) {
+        const mesh = new THREE.InstancedMesh(geometry, material, items.length)
+        const tint = new Float32Array(items.length * 3)
+        const phase = new Float32Array(items.length)
+        const m = new THREE.Matrix4()
+        const c = new THREE.Color()
+        items.forEach((it, i) => {
+            m.makeScale(it.scale, it.scale, it.scale).setPosition(it.pos)
+            mesh.setMatrixAt(i, m)
+            c.set(it.color)
+            tint.set([c.r, c.g, c.b], i * 3)
+            phase[i] = it.phase
+        })
+        geometry.setAttribute('aTint', new THREE.InstancedBufferAttribute(tint, 3))
+        geometry.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phase, 1))
+        mesh.instanceMatrix.needsUpdate = true
+        mesh.computeBoundingSphere()
+        return mesh
+    }
+
+    starGeometry() {
+        const shape = new THREE.Shape()
+        const points = 5
+        for (let i = 0; i < points * 2; i++) {
+            const r = i % 2 === 0 ? 0.36 : 0.16
+            const a = (i / (points * 2)) * Math.PI * 2 + Math.PI / 2
+            const x = Math.cos(a) * r
+            const y = Math.sin(a) * r
+            i === 0 ? shape.moveTo(x, y) : shape.lineTo(x, y)
+        }
+        shape.closePath()
+        const g = new THREE.ExtrudeGeometry(shape, {
+            depth: 0.08,
+            bevelEnabled: true,
+            bevelThickness: 0.06,
+            bevelSize: 0.05,
+            bevelSegments: 4,
+        })
+        g.center()
+        g.computeVertexNormals()
+        return g
+    }
+
+    /** Poke the tree: it wobbles away from the camera and a light wave runs up */
+    poke(camera) {
+        const toCam = new THREE.Vector3().subVectors(camera.position, this.group.position).setY(0).normalize()
+        this.wobbleAxis.set(-toCam.z, 0, toCam.x) // perpendicular → tilt away from viewer
+        this.wobbleV += 1.1
+        this.flashTime = 0
+    }
+
+    pokeStar() {
+        this.starSpinV += 14
+        this.starPulse = 1
+    }
+
+    get starWorldPosition() {
+        return this.star.getWorldPosition(new THREE.Vector3())
+    }
+
+    update(dt, time) {
+        // Wobble spring
+        this.wobbleV += (-60 * this.wobble - 4 * this.wobbleV) * dt
+        this.wobble += this.wobbleV * dt
+        this.group.quaternion.setFromAxisAngle(this.wobbleAxis, this.wobble * 0.08)
+
+        // Light wave climbing the tree
+        this.flashTime += dt
+        globals.uFlashY.value = -0.5 + this.flashTime * 4.5
+        globals.uFlash.value = this.flashTime < 1.6 ? 1 - this.flashTime / 1.6 : 0
+
+        // Star: lazy spin with a boost when clicked, gentle bob, pulse
+        this.starSpinV += (0.6 - this.starSpinV) * Math.min(dt * 1.5, 1)
+        this.starSpin += this.starSpinV * dt
+        this.star.rotation.y = this.starSpin
+        this.star.position.y = TOP + 0.28 + Math.sin(time * 1.6) * 0.04
+        this.starPulse = Math.max(0, this.starPulse - dt * 1.5)
+        const s = 1 + this.starPulse * 0.35 * Math.sin(this.starPulse * Math.PI)
+        this.star.scale.setScalar(s)
+        this.starMesh.material.uniforms.uEmissive.value = 0.75 + this.starPulse * 1.5
+    }
+}

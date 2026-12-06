@@ -1,18 +1,22 @@
 {
-  "name": "threejs-journey-exercise",
+  "name": "cozy-christmas-scene",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "preview": "vite preview"
   },
   "devDependencies": {
-    "vite": "^5.3.3",
-    "vite-plugin-restart": "^0.4.1"
+    "vite": "^8.4.1"
   },
   "dependencies": {
-    "lil-gui": "^0.19.2",
-    "three": "latest"
+    "three": "^0.166.1"
+  },
+  "description": "A cozy, interactive 3D Christmas diorama built with Three.js and custom GLSL shaders.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.19"
   }
 }
