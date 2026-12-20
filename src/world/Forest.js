@@ -4,6 +4,7 @@ import { cozyMaterial, globals, pineDeformGLSL } from '../core/materials.js'
 import { snowHeight, weld, rng, smoothstep } from '../core/utils.js'
 import { addOutline, INK } from '../core/outline.js'
 import { PALETTE } from '../core/palette.js'
+import { reducedMotion } from '../core/motion.js'
 
 const deg = (d) => (d * Math.PI) / 180
 
@@ -67,7 +68,10 @@ function tierGeometry(radius, height, scallops, phase) {
 }
 
 export default class Forest {
-    constructor(scene, { island }) {
+    constructor(scene, { island, puffs, sound, camera }) {
+        this.puffs = puffs
+        this.sound = sound
+        this.camera = camera
         const random = rng(77)
         const greens = PALETTE.pines.greens.map((c) => new THREE.Color(c))
         const trunkC = new THREE.Color(PALETTE.pines.trunk)
@@ -187,6 +191,42 @@ export default class Forest {
         scene.add(this.mesh)
 
         this.buildUndergrowth(scene, island)
+
+        // Each pine is its own interactive item, resolved from the raycast hit
+        this.items = this.trees.map((tree) => ({
+            click: () => this.poke(tree),
+            setHover: (on) => (tree.hoverTarget = on ? 1 : 0),
+        }))
+        this.mesh.userData.interactive = { resolve: (hit) => this.items[this.treeAt(hit).index] }
+    }
+
+    /** Shake the tree, knock the snow off its tiers, let it regrow */
+    poke(tree) {
+        if (!reducedMotion) {
+            const away = tree.base.clone().sub(this.camera.position).setY(0).normalize()
+            tree.shakeV.x += away.x * 0.6
+            tree.shakeV.y += away.z * 0.6
+            tree.squashV -= 2.4
+        }
+        const fresh = tree.cap > 0.6
+        tree.capTime = 0
+        if (fresh) {
+            // Crisp flakes tumbling off the top and the tier shoulders
+            const s = tree.size
+            const h = tree.top.y - tree.base.y
+            for (const f of [0.95, 0.65, 0.4]) {
+                this.puffs.emit(new THREE.Vector3(tree.base.x, tree.base.y + h * f, tree.base.z), {
+                    colors: PALETTE.puff,
+                    amount: f > 0.9 ? 10 : 14,
+                    speed: 1.4,
+                    up: 0.9,
+                    size: 0.1,
+                    life: 1.2,
+                    spread: s * (1.2 - f * 0.6),
+                })
+            }
+        }
+        this.sound.flurry(fresh ? 1 : 0.5)
     }
 
     buildUndergrowth(scene, island) {

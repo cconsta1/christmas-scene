@@ -167,6 +167,28 @@ export default class Sound {
         src.stop(t + 0.3)
     }
 
+    /** Snow sliding off a branch: a soft bright hiss and one high tine */
+    flurry(strength = 1) {
+        if (!this.ready) return
+        const ctx = this.ctx
+        const t = ctx.currentTime
+        const src = ctx.createBufferSource()
+        src.buffer = this.noiseBuffer
+        const f = ctx.createBiquadFilter()
+        f.type = 'bandpass'
+        f.frequency.setValueAtTime(2400, t)
+        f.frequency.exponentialRampToValueAtTime(900, t + 0.5)
+        f.Q.value = 0.8
+        const g = ctx.createGain()
+        g.gain.setValueAtTime(0.0001, t)
+        g.gain.linearRampToValueAtTime(0.12 * strength, t + 0.03)
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6)
+        src.connect(f).connect(g).connect(this.dry)
+        src.start(t, Math.random())
+        src.stop(t + 0.65)
+        this.tine(midi(SCALE[5 + Math.floor(Math.random() * 4)] + 12), 0.04, 0.05 * strength, 1.4)
+    }
+
     startWind() {
         const ctx = this.ctx
         const len = ctx.sampleRate * 3

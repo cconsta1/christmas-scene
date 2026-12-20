@@ -118,6 +118,30 @@ body.is-ready canvas.webgl {
     }
 }
 
+/* First-load hint: small, quiet, gone after the first interaction */
+.hint {
+    position: absolute;
+    left: 50%;
+    bottom: max(22px, env(safe-area-inset-bottom));
+    transform: translate(-50%, 6px);
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: rgba(30, 20, 80, 0.5);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    font-size: 13px;
+    letter-spacing: 0.02em;
+    color: var(--ink);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.8s ease, transform 0.8s ease;
+}
+
+.hint.is-shown {
+    opacity: 0.85;
+    transform: translate(-50%, 0);
+}
+
 /* ------------------------------------------------------------------ */
 
 #loader {

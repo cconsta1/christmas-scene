@@ -15,7 +15,7 @@ import { PALETTE } from './core/palette.js'
 import { Snow, Motes, Bursts, pointUniforms } from './world/Particles.js'
 import { outlineUniforms } from './core/outline.js'
 
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+import { reducedMotion } from './core/motion.js'
 const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 
 export default class App {
@@ -94,7 +94,7 @@ export default class App {
         this.bursts = new Bursts(scene, { additive: true, gravity: 3.5 })
         this.puffs = new Bursts(scene, { additive: false, gravity: 2.5, drag: 3, shape: 'puff', count: 160 })
 
-        const ctx = { island: this.island, bursts: this.bursts, puffs: this.puffs, sound: this.sound }
+        const ctx = { island: this.island, bursts: this.bursts, puffs: this.puffs, sound: this.sound, camera: this.camera }
         this.gifts = new Gifts(scene, ctx)
         this.snowman = new Snowman(scene, ctx)
         this.decor = new Decor(scene, ctx)
@@ -173,7 +173,10 @@ export default class App {
             if (moved > 8 || !quick || this.intro) return
             this.setPointer(e)
             const hit = this.pick()
-            if (hit) hit.object.userData.interactive.click(hit)
+            if (hit) {
+                this.resolveItem(hit).click(hit)
+                this.hideHint()
+            }
         })
         this.canvas.addEventListener('pointerleave', () => {
             this.pointer.set(10, 10)
@@ -185,6 +188,17 @@ export default class App {
         this.pointer.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1)
     }
 
+    /** An interactive mesh can stand for several items (the merged pines) */
+    resolveItem(hit) {
+        const item = hit.object.userData.interactive
+        return item.resolve ? item.resolve(hit) : item
+    }
+
+    setHover(item, on) {
+        if (item.setHover) item.setHover(on)
+        else if (item.bouncy) item.bouncy.hoverTarget = on ? 1 : 0
+    }
+
     pick() {
         this.raycaster.setFromCamera(this.pointer, this.camera)
         return this.raycaster.intersectObjects(this.interactives, false)[0] || null
@@ -194,11 +208,11 @@ export default class App {
         if (!this.hoverDirty) return
         this.hoverDirty = false
         const hit = this.intro ? null : this.pick()
-        const item = hit ? hit.object.userData.interactive : null
+        const item = hit ? this.resolveItem(hit) : null
         if (item === this.hovered) return
-        if (this.hovered?.bouncy) this.hovered.bouncy.hoverTarget = 0
+        if (this.hovered) this.setHover(this.hovered, false)
         this.hovered = item
-        if (item?.bouncy) item.bouncy.hoverTarget = 1
+        if (item) this.setHover(item, true)
         this.canvas.style.cursor = item ? 'pointer' : ''
     }
 
@@ -211,6 +225,10 @@ export default class App {
             this.sound.unlock()
             this.sound.toggle()
         })
+        // A tiny hint that fades in once, and out after the first interaction
+        this.hint = document.querySelector('.hint')
+        const coarse = window.matchMedia('(pointer: coarse)').matches
+        this.hint.textContent = `${coarse ? 'Tap' : 'Click'} the trees ✦`
         this.sound.onChange((on) => {
             button.setAttribute('aria-pressed', String(on))
             button.setAttribute('aria-label', on ? 'Mute sound' : 'Unmute sound')
@@ -287,6 +305,15 @@ export default class App {
             this.loader?.classList.add('is-hidden')
             document.body.classList.add('is-ready')
         })
+        this.hintTimers = [
+            setTimeout(() => this.hint.classList.add('is-shown'), reducedMotion ? 1200 : 4200),
+            setTimeout(() => this.hideHint(), 19000),
+        ]
+    }
+
+    hideHint() {
+        this.hintTimers?.forEach(clearTimeout)
+        this.hint?.classList.remove('is-shown')
     }
 
     finishIntro() {

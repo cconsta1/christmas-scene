@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { cozyMaterial, globals } from '../core/materials.js'
 import { buildPine, rng } from '../core/utils.js'
-import { createHalos } from './Particles.js'
+import { createHalos, createRing } from './Particles.js'
+import { reducedMotion } from '../core/motion.js'
 import { addOutline, INK } from '../core/outline.js'
 import { PALETTE } from '../core/palette.js'
 
@@ -98,6 +99,9 @@ export default class Tree {
                 0.7
             )
         )
+        this.ring = createRing(PALETTE.star.halo)
+        this.star.add(this.ring)
+        this.ringTime = Infinity
         this.group.add(this.star)
         this.starMesh = starMesh
         this.starSpin = 0
@@ -158,13 +162,14 @@ export default class Tree {
     poke(camera) {
         const toCam = new THREE.Vector3().subVectors(camera.position, this.group.position).setY(0).normalize()
         this.wobbleAxis.set(-toCam.z, 0, toCam.x) // perpendicular → tilt away from viewer
-        this.wobbleV += 1.1
+        if (!reducedMotion) this.wobbleV += 1.1
         this.flashTime = 0
     }
 
     pokeStar() {
-        this.starSpinV += 14
+        if (!reducedMotion) this.starSpinV += 14
         this.starPulse = 1
+        this.ringTime = 0 // a soft ring pulses out from the star
     }
 
     get starWorldPosition() {
@@ -183,12 +188,17 @@ export default class Tree {
         globals.uFlash.value = this.flashTime < 1.6 ? 1 - this.flashTime / 1.6 : 0
 
         // Star: lazy spin with a boost when clicked, gentle bob, pulse
-        this.starSpinV += (0.6 - this.starSpinV) * Math.min(dt * 1.5, 1)
+        const motion = reducedMotion ? 0 : 1
+        this.starSpinV += (0.6 * motion - this.starSpinV) * Math.min(dt * 1.5, 1)
         this.starSpin += this.starSpinV * dt
         this.star.rotation.y = this.starSpin
-        this.star.position.y = TOP + 0.28 + Math.sin(time * 1.6) * 0.04
+        this.star.position.y = TOP + 0.28 + Math.sin(time * 1.6) * 0.04 * motion
         this.starPulse = Math.max(0, this.starPulse - dt * 1.5)
-        const s = 1 + this.starPulse * 0.35 * Math.sin(this.starPulse * Math.PI)
+        const s = 1 + this.starPulse * 0.35 * Math.sin(this.starPulse * Math.PI) * motion
+
+        this.ringTime += dt
+        this.ring.visible = this.ringTime < 1.1
+        this.ring.material.uniforms.uProgress.value = Math.min(this.ringTime / 1.1, 1)
         this.star.scale.setScalar(s)
         this.starMesh.material.uniforms.uEmissive.value = 0.75 + this.starPulse * 1.5
     }

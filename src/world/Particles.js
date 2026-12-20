@@ -99,6 +99,53 @@ export function createHalos(list, intensity = 1) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Ring: a soft expanding ring (the star's pulse), camera-facing quad  */
+/* ------------------------------------------------------------------ */
+
+export function createRing(color) {
+    const material = new THREE.ShaderMaterial({
+        uniforms: {
+            uProgress: { value: 1 },
+            uColor: { value: new THREE.Color(color) },
+        },
+        vertexShader: /* glsl */ `
+            uniform float uProgress;
+            varying vec2 vUv;
+            void main() {
+                vUv = position.xy;
+                float k = 1.0 - pow(1.0 - uProgress, 3.0);
+                vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+                mv.xy += position.xy * mix(0.5, 2.6, k);
+                gl_Position = projectionMatrix * mv;
+            }
+        `,
+        fragmentShader: /* glsl */ `
+            uniform float uProgress;
+            uniform vec3 uColor;
+            varying vec2 vUv;
+            void main() {
+                float d = length(vUv);
+                float w = fwidth(d) * 1.5;
+                float thick = mix(0.12, 0.03, uProgress);
+                float ring = 1.0 - smoothstep(thick - w, thick + w, abs(d - 0.85));
+                float a = ring * (1.0 - uProgress) * (1.0 - uProgress) * 0.7;
+                gl_FragColor = vec4(uColor * a, 1.0);
+                #include <colorspace_fragment>
+            }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+    })
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material)
+    mesh.frustumCulled = false
+    mesh.renderOrder = 12
+    mesh.visible = false
+    return mesh
+}
+
+/* ------------------------------------------------------------------ */
 /* Snow: fully GPU-animated, zero CPU work per frame                   */
 /* ------------------------------------------------------------------ */
 
@@ -300,9 +347,9 @@ export class Bursts {
                 gl_FragColor = vec4(vColor * a * 1.6, 1.0);`
                 : /* glsl */ `
                 float d = length(gl_PointCoord - 0.5);
-                float a = smoothstep(0.5, 0.2, d);
+                float a = smoothstep(0.5, 0.38, d); // crisp little flakes, not blurry blobs
                 if (a < 0.01) discard;
-                gl_FragColor = vec4(vColor, a * 0.9);`
+                gl_FragColor = vec4(vColor, a * 0.95);`
 
         const material = new THREE.ShaderMaterial({
             uniforms: { uResY: pointUniforms.uResY },

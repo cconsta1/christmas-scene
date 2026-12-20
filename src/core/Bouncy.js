@@ -1,3 +1,5 @@
+import { reducedMotion } from './motion.js'
+
 /**
  * Springy squash & stretch for any Object3D whose origin sits at its base.
  * jump() launches it, landing squashes it, hover makes it puff up a little.
@@ -30,12 +32,14 @@ export default class Bouncy {
     }
 
     jump(power = 1) {
+        if (reducedMotion) return
         this.vy = this.airborne ? this.vy + this.jumpSpeed * 0.5 * power : this.jumpSpeed * power
         this.squashV += 7 * power // stretch on take-off
         this.spinTarget += this.spinOnJump * (Math.random() < 0.5 ? -1 : 1)
     }
 
     poke(amount = 1) {
+        if (reducedMotion) return
         this.squashV -= 6 * amount
     }
 
@@ -58,7 +62,8 @@ export default class Bouncy {
             this.squashV += (-170 * this.squash - 9 * this.squashV) * h
             this.squash += this.squashV * h
 
-            this.hoverV += (120 * (this.hoverTarget - this.hover) - 12 * this.hoverV) * h
+            const hoverTarget = reducedMotion ? 0 : this.hoverTarget
+            this.hoverV += (120 * (hoverTarget - this.hover) - 12 * this.hoverV) * h
             this.hover += this.hoverV * h
 
             this.spinV += (40 * (this.spinTarget - this.spin) - 7 * this.spinV) * h

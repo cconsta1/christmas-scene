@@ -5,6 +5,7 @@ import { snowHeight, clamp } from '../core/utils.js'
 import Bouncy from '../core/Bouncy.js'
 import { addOutline, INK } from '../core/outline.js'
 import { PALETTE } from '../core/palette.js'
+import { reducedMotion } from '../core/motion.js'
 
 export default class Snowman {
     constructor(scene, { island, bursts, puffs, sound, x = 3.35, z = 1.9 }) {
@@ -128,6 +129,7 @@ export default class Snowman {
             },
         })
         this.wave = 0
+        this.tilt = Infinity
         this.blinkIn = 2 + Math.random() * 3
         this.blink = 0
 
@@ -135,6 +137,7 @@ export default class Snowman {
             click: () => {
                 this.bouncy.jump()
                 this.wave = 1
+                this.tilt = 0 // a curious little head tilt
                 sound.boing()
                 bursts.emit(new THREE.Vector3(x, this.group.position.y + 2.1, z), {
                     colors: [PALETTE.red, PALETTE.puff[0], PALETTE.gold],
@@ -159,7 +162,10 @@ export default class Snowman {
         rel = Math.atan2(Math.sin(rel), Math.cos(rel))
         const target = clamp(rel, -0.9, 0.9)
         this.head.rotation.y += (target - this.head.rotation.y) * Math.min(dt * 3, 1)
-        this.head.rotation.z = Math.sin(time * 0.9) * 0.05
+        const motion = reducedMotion ? 0 : 1
+        this.tilt += dt
+        const tilt = this.tilt < 1.6 ? Math.sin((this.tilt / 1.6) * Math.PI) * 0.32 : 0
+        this.head.rotation.z = (Math.sin(time * 0.9) * 0.05 + tilt) * motion
 
         // Blink
         this.blinkIn -= dt
@@ -171,7 +177,7 @@ export default class Snowman {
         this.eyes.scale.y = this.blink > 0 ? 0.15 : 1
 
         // Wave the right arm
-        this.wave = Math.max(0, this.wave - dt * 0.7)
+        this.wave = reducedMotion ? 0 : Math.max(0, this.wave - dt * 0.7)
         this.rightArm.rotation.z = -1.0 + Math.sin(time * 14) * 0.35 * this.wave - this.wave * 0.9
     }
 }
