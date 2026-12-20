@@ -51,6 +51,7 @@ export const PALETTE = {
     tree: { body: '#3fae5c', hem: '#1d6a45', trunk: '#8a5a3c' },
     pines: { hem: '#174a48', greens: ['#2f8070', '#2e8a63', '#2b7480'], trunk: '#6e4433' },
     bush: '#2e8a63',
+    stone: '#7d6cc4',
 
     red: '#e8414f',
     peri: '#8f86ff',

@@ -1,25 +1,13 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { cozyMaterial } from '../core/materials.js'
-import { buildPine, snowHeight } from '../core/utils.js'
+import { snowHeight } from '../core/utils.js'
 import { createHalos } from './Particles.js'
 import Bouncy from '../core/Bouncy.js'
 import { addOutline, INK } from '../core/outline.js'
 import { PALETTE } from '../core/palette.js'
 
 const deg = (d) => (d * Math.PI) / 180
-
-const PINES = [
-    { a: 12, r: 5.3, s: 0.8 },
-    { a: 58, r: 5.0, s: 0.62 },
-    { a: 128, r: 5.2, s: 0.9 },
-    { a: 160, r: 4.6, s: 0.6 },
-    { a: 196, r: 5.3, s: 1.0 },
-    { a: 228, r: 4.8, s: 0.7 },
-    { a: 262, r: 5.4, s: 0.85 },
-    { a: 300, r: 4.9, s: 0.65 },
-    { a: 326, r: 5.4, s: 0.95 },
-]
 
 const LANTERNS = [
     { a: 118, r: 3.4 },
@@ -30,33 +18,6 @@ const LANTERNS = [
 export default class Decor {
     constructor(scene, { island, bursts, sound }) {
         this.lanterns = []
-
-        // Little snowy pines around the rim — one instanced draw call
-        const pineGeometry = buildPine({
-            tiers: [
-                { y: 0.28, radius: 0.85, height: 1.05, scallops: 7, phase: 0.4 },
-                { y: 0.8, radius: 0.64, height: 0.9, scallops: 6, phase: 1.5 },
-                { y: 1.28, radius: 0.42, height: 0.72, scallops: 5, phase: 0.2 },
-            ],
-            trunk: { radius: 0.14, height: 0.4, color: PALETTE.pines.trunk },
-            dark: PALETTE.pines.hem,
-            light: PALETTE.pines.greens[0],
-            snowTips: true,
-        })
-        const pines = new THREE.InstancedMesh(pineGeometry, cozyMaterial({ vertexColors: true, rim: 0 }), PINES.length)
-        const m = new THREE.Matrix4()
-        const q = new THREE.Quaternion()
-        PINES.forEach((p, i) => {
-            const x = Math.cos(deg(p.a)) * p.r
-            const z = Math.sin(deg(p.a)) * p.r
-            q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.a)
-            m.compose(new THREE.Vector3(x, snowHeight(x, z) - 0.08, z), q, new THREE.Vector3(p.s, p.s, p.s))
-            pines.setMatrixAt(i, m)
-            island.addShadow(x, z, 0.9 * p.s, 0.55)
-        })
-        pines.computeBoundingSphere()
-        addOutline(pines, INK.main, PALETTE.ink.pine)
-        scene.add(pines)
 
         // Lanterns with warm light pools on the snow
         const postGeo = new THREE.CylinderGeometry(0.035, 0.05, 0.9, 8)

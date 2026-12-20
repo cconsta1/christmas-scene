@@ -23,7 +23,7 @@ function outlineMaterial(width, color, tint, deform) {
     if (cache.has(key)) return cache.get(key)
     const defines = {}
     if (tint) defines.USE_INK_TINT = ''
-    if (deform) defines.OUTLINE_DEFORM = ''
+    if (deform) Object.assign(defines, { OUTLINE_DEFORM: '' }, deform.defines)
     const material = new THREE.ShaderMaterial({
         defines,
         uniforms: {

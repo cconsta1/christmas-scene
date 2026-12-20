@@ -11,6 +11,9 @@ export const globals = {
     uTime: { value: 0 },
     // Advances only when motion is allowed (frozen for prefers-reduced-motion)
     uMotionTime: { value: 0 },
+    // Shared wind: xy = direction on the ground (x, z), z = strength. Pines,
+    // bushes, the snowman's scarf and the falling snow all follow it.
+    uWind: { value: new THREE.Vector3(0.92, 0.38, 1) },
     uFogColor: { value: new THREE.Color(PALETTE.sky.fog) },
     uFogRange: { value: new THREE.Vector2(20, 46) },
     uKeyDir: { value: new THREE.Vector3(0.45, 0.85, 0.55).normalize() },
@@ -104,6 +107,39 @@ vec3 cozyFog(vec3 col, vec3 wp) {
 }
 `
 
+/**
+ * Pine deformation, shared by the pines and their outline so both bend together.
+ * Per-tree state lives in two small uniform arrays indexed by aPine.x:
+ *   uPineA[i] = (shake.x, shake.z, squash, hover)
+ *   uPineB[i] = (snow cap 0..1, wind phase, wind response, unused)
+ */
+export const pineDeformGLSL = /* glsl */ `
+attribute vec3 aPivot;   // base of this vertex's tree (world)
+attribute vec4 aPine;    // x: tree index, y: unused, z: height within its tier (0..1, -1 = trunk), w: angle
+uniform vec4 uPineA[PINES];
+uniform vec4 uPineB[PINES];
+uniform vec3 uWind;
+uniform float uMotionTime;
+
+vec3 pineDeform(vec3 p) {
+    int i = int(aPine.x + 0.5);
+    vec4 A = uPineA[i];
+    vec4 B = uPineB[i];
+    vec3 rel = p - aPivot;
+    float h = max(rel.y, 0.0);
+
+    // Squash & stretch about the base (clicks), plus a small puff on hover
+    rel.y *= 1.0 + A.z;
+    rel.xz *= 1.0 - A.z * 0.5 + A.w * 0.05;
+
+    // Gentle wind sway + springy shake: the top moves more than the base
+    float gust = 0.6 + 0.3 * sin(uMotionTime * 1.1 + B.y) + 0.1 * sin(uMotionTime * 2.7 + B.y * 1.7);
+    vec2 bend = uWind.xy * uWind.z * gust * B.z * 0.05 + A.xy;
+    rel.xz += bend * h * h;
+    return aPivot + rel;
+}
+`
+
 const vertexShader = /* glsl */ `
 varying vec3 vNormal;
 varying vec3 vWorldPos;
@@ -122,10 +158,24 @@ varying float vPhase;
 varying float vLocalY;
 #endif
 
+#ifdef USE_PINE
+${pineDeformGLSL}
+varying float vTierT;
+varying float vAng;
+varying float vCap;
+#endif
+
 void main() {
     vLocalPos = position;
     vec4 local = vec4(position, 1.0);
     vec3 objNormal = normal;
+
+    #ifdef USE_PINE
+        local.xyz = pineDeform(local.xyz);
+        vTierT = aPine.z;
+        vAng = aPine.w;
+        vCap = uPineB[int(aPine.x + 0.5)].x;
+    #endif
 
     #ifdef USE_INSTANCING
         local = instanceMatrix * local;
@@ -178,6 +228,18 @@ varying float vPhase;
 varying float vLocalY;
 #endif
 
+#ifdef USE_PINE
+uniform vec3 uHemColor;
+uniform vec3 uCapColor;
+varying float vTierT;
+varying float vAng;
+varying float vCap;
+#endif
+
+#ifdef USE_CAP
+uniform vec3 uCapColor;
+#endif
+
 void main() {
     vec3 albedo = uColor;
 
@@ -199,6 +261,22 @@ void main() {
         vec3 n = normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos)));
     #else
         vec3 n = normalize(vNormal);
+    #endif
+
+    #ifdef USE_PINE
+        // Crisp per-pixel hem and snow cap. The cap line rises towards the tip
+        // as vCap shrinks (snow knocked off), then regrows.
+        if (vTierT >= 0.0) {
+            albedo = mix(uHemColor, albedo, band(vTierT, 0.12));
+            // Snow sits on each tier's visible shoulder (the part above is under the next tier)
+            float line = mix(0.985, 0.36 + 0.05 * sin(vAng * 5.0), vCap);
+            albedo = mix(albedo, uCapColor, band(vTierT - line, 0.0));
+        }
+    #endif
+
+    #ifdef USE_CAP
+        // Snow settled on anything facing up (bushes, rocks)
+        albedo = mix(albedo, uCapColor, band(n.y, 0.58));
     #endif
 
     vec3 V = normalize(cameraPosition - vWorldPos);
@@ -260,7 +338,10 @@ void main() {
         float shade = 0.0;
         for (int i = 0; i < MAX_SHADOWS; i++) {
             vec4 s = uShadows[i];
-            float d = length(vWorldPos.xz - s.xy);
+            vec2 dv = vWorldPos.xz - s.xy;
+            float r2 = s.z * s.z * 1.1025;
+            if (dot(dv, dv) > r2) continue; // outside this shadow: skip the maths
+            float d = length(dv);
             float core = 1.0 - smoothstep(s.z * 0.6, s.z * 0.72 + 0.001, d);
             float skirt = 1.0 - smoothstep(s.z * 0.72, s.z * 1.05 + 0.001, d);
             shade = max(shade, (core * 0.75 + skirt * 0.25) * s.w);
@@ -286,7 +367,7 @@ void main() {
 }
 `
 
-const MAX_SHADOWS = 24
+const MAX_SHADOWS = 28
 const MAX_POOLS = 4
 const PATH_POINTS = 5
 const vec4s = (n) => Array.from({ length: n }, () => new THREE.Vector4(0, 0, 0, 0))
@@ -308,6 +389,8 @@ export function cozyMaterial({
     ribbon = null,
     ribbonWidth = 0.08,
     side = THREE.FrontSide,
+    pine = null, // { count, uniforms } for the merged, interactive pines
+    cap = false, // snow cap on up-facing surfaces
 } = {}) {
     const defines = {}
     if (vertexColors) defines.USE_ACOLOR = ''
@@ -317,6 +400,8 @@ export function cozyMaterial({
     if (flat) defines.FLAT_SHADED = ''
     if (snow) Object.assign(defines, { USE_SNOW: '', MAX_SHADOWS, MAX_POOLS, PATH_POINTS })
     if (ribbon) defines.USE_RIBBON = ''
+    if (pine) Object.assign(defines, { USE_PINE: '', PINES: pine.count })
+    if (cap) defines.USE_CAP = ''
 
     return new THREE.ShaderMaterial({
         defines,
@@ -328,6 +413,9 @@ export function cozyMaterial({
             uRim: { value: rim },
             uRibbonColor: { value: new THREE.Color(ribbon || '#ffffff') },
             uRibbonWidth: { value: ribbonWidth },
+            uCapColor: { value: new THREE.Color(PALETTE.snow) },
+            uHemColor: { value: new THREE.Color(PALETTE.pines.hem) },
+            ...(pine && pine.uniforms),
             ...(snow && {
                 uShadows: { value: vec4s(MAX_SHADOWS) },
                 uPools: { value: vec4s(MAX_POOLS) },

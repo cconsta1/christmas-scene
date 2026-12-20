@@ -10,6 +10,7 @@ import Gifts from './world/Gifts.js'
 import Snowman from './world/Snowman.js'
 import Decor from './world/Decor.js'
 import Clouds from './world/Clouds.js'
+import Forest from './world/Forest.js'
 import { PALETTE } from './core/palette.js'
 import { Snow, Motes, Bursts, pointUniforms } from './world/Particles.js'
 import { outlineUniforms } from './core/outline.js'
@@ -30,6 +31,8 @@ export default class App {
 
         this.resize()
         window.addEventListener('resize', () => this.resize())
+        // Dev-only handle for debugging and perf checks (stripped from production builds)
+        if (import.meta.env.DEV) window.__app = this
 
         this.start()
     }
@@ -95,6 +98,7 @@ export default class App {
         this.gifts = new Gifts(scene, ctx)
         this.snowman = new Snowman(scene, ctx)
         this.decor = new Decor(scene, ctx)
+        this.forest = new Forest(scene, ctx)
         this.snow = new Snow(scene, window.innerWidth < 700 ? 550 : 900)
         this.motes = new Motes(scene)
 
@@ -300,6 +304,8 @@ export default class App {
         globals.uTime.value += dt
         if (!reducedMotion) globals.uMotionTime.value += dt
         const time = globals.uTime.value
+        // Slow gusts; no wind at all when the user prefers reduced motion
+        globals.uWind.value.z = reducedMotion ? 0 : 0.75 + 0.25 * Math.sin(time * 0.21) * Math.sin(time * 0.13 + 1)
 
         if (this.intro) {
             const it = this.intro
@@ -320,6 +326,7 @@ export default class App {
         this.gifts.update(dt)
         this.snowman.update(dt, time, this.camera)
         this.decor.update(dt, time)
+        this.forest.update(dt, time)
         this.bursts.update(dt)
         this.puffs.update(dt)
         this.sky.update(this.camera)

@@ -125,12 +125,14 @@ export class Snow {
 
         const material = new THREE.ShaderMaterial({
             uniforms: {
-                uTime: globals.uTime,
+                uMotionTime: globals.uMotionTime,
+                uWind: globals.uWind,
                 uResY: pointUniforms.uResY,
                 uColor: { value: new THREE.Color(PALETTE.snowflake) },
             },
             vertexShader: /* glsl */ `
-                uniform float uTime;
+                uniform float uMotionTime;
+                uniform vec3 uWind;
                 ${sizeGLSL}
                 attribute float aTier;
                 varying float vAlpha;
@@ -141,11 +143,14 @@ export class Snow {
                 void main() {
                     float jitter = fract(position.x * 91.7 + position.z * 37.3);
                     float speed = 0.18 + aTier * 0.07 + jitter * 0.06;
-                    float y = mod(position.y * HEIGHT - uTime * speed, HEIGHT) - 5.5;
-                    float t = uTime * (0.35 + aTier * 0.08) + position.y * 40.0;
+                    float y = mod(position.y * HEIGHT - uMotionTime * speed, HEIGHT) - 5.5;
+                    float t = uMotionTime * (0.35 + aTier * 0.08) + position.y * 40.0;
                     vec3 p = vec3(position.x * 13.0, y, position.z * 13.0);
-                    p.x += sin(t) * 0.18 + sin(uTime * 0.08 + y * 0.2) * 0.4;
-                    p.z += cos(t * 0.8) * 0.15;
+                    // Drift with the same wind that sways the pines (wrapped in the snow volume)
+                    p.xz = mod(p.xz + uWind.xy * uMotionTime * (0.22 + aTier * 0.05) + 13.0, 26.0) - 13.0;
+                    float sway = 0.12 + 0.1 * uWind.z;
+                    p.x += sin(t) * sway;
+                    p.z += cos(t * 0.8) * sway * 0.8;
 
                     vec4 mv = viewMatrix * vec4(p, 1.0);
                     gl_Position = projectionMatrix * mv;
@@ -216,16 +221,18 @@ export class Motes {
         const material = new THREE.ShaderMaterial({
             uniforms: {
                 uTime: globals.uTime,
+                uMotionTime: globals.uMotionTime,
                 uResY: pointUniforms.uResY,
                 uColor: { value: new THREE.Color(PALETTE.mote) },
             },
             vertexShader: /* glsl */ `
                 uniform float uTime;
+                uniform float uMotionTime;
                 ${sizeGLSL}
                 attribute float aPhase;
                 varying float vAlpha;
                 void main() {
-                    float t = uTime * 0.22 + aPhase * 50.0;
+                    float t = uMotionTime * 0.22 + aPhase * 50.0;
                     vec3 p = position + vec3(sin(t * 0.8) * 0.4, sin(t * 1.1) * 0.25, cos(t * 0.7) * 0.4);
                     vec4 mv = modelViewMatrix * vec4(p, 1.0);
                     gl_Position = projectionMatrix * mv;
