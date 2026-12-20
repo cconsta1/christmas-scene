@@ -6,12 +6,12 @@ import * as THREE from 'three'
  */
 export const globals = {
     uTime: { value: 0 },
-    uFogColor: { value: new THREE.Color('#2e2652') },
-    uFogRange: { value: new THREE.Vector2(16, 42) },
+    uFogColor: { value: new THREE.Color('#2a2160') },
+    uFogRange: { value: new THREE.Vector2(20, 46) },
     uKeyDir: { value: new THREE.Vector3(0.45, 0.85, 0.55).normalize() },
-    uKeyColor: { value: new THREE.Color('#bcc8ff') },
-    uSkyAmbient: { value: new THREE.Color('#6a64b8') },
-    uGroundAmbient: { value: new THREE.Color('#3a2c5c') },
+    uKeyColor: { value: new THREE.Color('#e4e2ff') },
+    uSkyAmbient: { value: new THREE.Color('#4a4290') },
+    uGroundAmbient: { value: new THREE.Color('#2a1f4a') },
     uRimColor: { value: new THREE.Color('#cfc8ff') },
     uGlowPos: { value: new THREE.Vector3(0, 1.8, 0) },
     uGlowColor: { value: new THREE.Color('#ff9a4d') },
@@ -86,7 +86,7 @@ vec3 cozyShade(vec3 albedo, vec3 n, vec3 wp, vec3 V, float rimAmount) {
 
 vec3 cozyFog(vec3 col, vec3 wp) {
     float d = distance(wp, cameraPosition);
-    return mix(col, uFogColor, smoothstep(uFogRange.x, uFogRange.y, d) * 0.85);
+    return mix(col, uFogColor, smoothstep(uFogRange.x, uFogRange.y, d) * 0.6);
 }
 `
 

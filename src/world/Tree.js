@@ -27,8 +27,8 @@ export default class Tree {
         const body = buildPine({
             tiers: TIERS,
             trunk: { radius: 0.32, height: 0.8, color: '#8a5a3c' },
-            dark: '#1f6a55',
-            light: '#3fa477',
+            dark: '#1f6b45',
+            light: '#43b062',
             radialSegments: 80,
         })
         this.body = new THREE.Mesh(body, cozyMaterial({ vertexColors: true, rim: 0 }))

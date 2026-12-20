@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { cozyMaterial } from '../core/materials.js'
-import { ISLAND_RADIUS, snowHeight, noise2, paint, weld, smoothstep } from '../core/utils.js'
+import { ISLAND_RADIUS, snowHeight, noise2, paint, weld } from '../core/utils.js'
 import { addOutline } from '../core/outline.js'
 
 /** Floating snow-globe island: a lumpy frosted top on a low-poly rock base */
@@ -9,7 +9,7 @@ export default class Island {
         this.group = new THREE.Group()
         scene.add(this.group)
 
-        this.snowMaterial = cozyMaterial({ color: '#eef1ff', snow: true, rim: 0 })
+        this.snowMaterial = cozyMaterial({ color: '#f4f2ff', snow: true, rim: 0 })
         this.shadows = this.snowMaterial.uniforms.uShadows.value
         this.shadowCount = 0
 
@@ -61,9 +61,12 @@ export default class Island {
             [R - 4.6, -3.8],
             [0.6, -4.7],
             [0, -5.2],
-        ].map(([x, y]) => new THREE.Vector2(x, y))
+        ]
+            .reverse() // bottom → top so the faces wind outwards
+            .map(([x, y]) => new THREE.Vector2(x, y))
 
-        let geometry = new THREE.LatheGeometry(profile, 14)
+        // Few segments + strong jitter = bold low-poly facets
+        let geometry = new THREE.LatheGeometry(profile, 11)
         geometry = weld(geometry)
 
         const p = geometry.attributes.position
@@ -73,21 +76,18 @@ export default class Island {
             const z = p.getZ(i)
             if (y < -0.5) {
                 const n = noise2(x * 0.9 + y, z * 0.9 - y) - 0.5
-                const k = 1 + n * 0.35
-                p.setXYZ(i, x * k, y + (noise2(x + 4, z - 2) - 0.5) * 0.5, z * k)
+                const k = 1 + n * 0.45
+                p.setXYZ(i, x * k, y + (noise2(x + 4, z - 2) - 0.5) * 0.6, z * k)
             }
         }
         geometry.computeVertexNormals()
 
-        const top = new THREE.Color('#7a5c8c')
-        const mid = new THREE.Color('#4b3a6e')
-        const bottom = new THREE.Color('#261d45')
-        paint(geometry, (c, x, y) => {
-            const t = smoothstep(-0.5, -5.2, y)
-            c.copy(top).lerp(mid, Math.min(t * 2, 1)).lerp(bottom, Math.max(t * 2 - 1, 0))
-        })
+        // Two flat colours; the toon ramp on flat facets gives a clear lit side and shadow side
+        const rock = new THREE.Color('#8a6cd0')
+        const tip = new THREE.Color('#4a3488')
+        paint(geometry, (c, x, y) => c.copy(y < -3.6 ? tip : rock))
 
-        const mesh = new THREE.Mesh(geometry, cozyMaterial({ vertexColors: true, flat: true, rim: 0.35 }))
+        const mesh = new THREE.Mesh(geometry, cozyMaterial({ vertexColors: true, flat: true, rim: 0 }))
         addOutline(mesh, 2.0)
         return mesh
     }

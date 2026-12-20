@@ -5,14 +5,19 @@ import { merge } from '../core/utils.js'
 import Bouncy from '../core/Bouncy.js'
 import { addOutline } from '../core/outline.js'
 
+// Palette: red + periwinkle gifts, gold and cream ribbons (gold = the scene's warm accent)
+const RED = '#e8414f'
+const PERI = '#8f86ff'
+const GOLD = '#ffc24b'
+const CREAM = '#fff1d0'
 const GIFTS = [
-    { x: -1.85, z: 1.45, w: 0.72, h: 0.56, d: 0.72, rot: 0.3, base: '#ff6b6b', ribbon: '#fff3d6' },
-    { x: 1.7, z: 1.45, w: 0.56, h: 0.78, d: 0.56, rot: -0.4, base: '#6fd6b5', ribbon: '#e84a5f' },
-    { x: -0.45, z: 2.45, w: 0.5, h: 0.42, d: 0.5, rot: 0.8, base: '#b89cff', ribbon: '#ffd166' },
-    { x: 0.95, z: -2.1, w: 0.8, h: 0.5, d: 0.62, rot: 0.2, base: '#ffd166', ribbon: '#3aa7a3' },
-    { x: -2.05, z: -1.15, w: 0.6, h: 0.62, d: 0.6, rot: -0.7, base: '#7ec8ff', ribbon: '#ffffff' },
-    { x: 2.35, z: -0.35, w: 0.46, h: 0.46, d: 0.46, rot: 0.5, base: '#ff8fab', ribbon: '#fff3d6' },
-    { x: 0.55, z: 2.35, w: 0.38, h: 0.32, d: 0.38, rot: -0.2, base: '#e84a5f', ribbon: '#ffd166' },
+    { x: -1.85, z: 1.45, w: 0.72, h: 0.56, d: 0.72, rot: 0.3, base: RED, ribbon: CREAM },
+    { x: 1.7, z: 1.45, w: 0.56, h: 0.78, d: 0.56, rot: -0.4, base: PERI, ribbon: GOLD },
+    { x: -0.45, z: 2.45, w: 0.5, h: 0.42, d: 0.5, rot: 0.8, base: PERI, ribbon: CREAM },
+    { x: 0.95, z: -2.1, w: 0.8, h: 0.5, d: 0.62, rot: 0.2, base: RED, ribbon: GOLD },
+    { x: -2.05, z: -1.15, w: 0.6, h: 0.62, d: 0.6, rot: -0.7, base: PERI, ribbon: GOLD },
+    { x: 2.35, z: -0.35, w: 0.46, h: 0.46, d: 0.46, rot: 0.5, base: RED, ribbon: CREAM },
+    { x: 0.55, z: 2.35, w: 0.38, h: 0.32, d: 0.38, rot: -0.2, base: RED, ribbon: GOLD },
 ]
 
 let bowGeometry = null

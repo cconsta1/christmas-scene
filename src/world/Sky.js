@@ -1,17 +1,15 @@
 import * as THREE from 'three'
 import { globals } from '../core/materials.js'
 
-/** Painterly night sky: gradient, warm horizon, twinkling stars and a soft moon */
+/** Clean night sky: a 3-stop purple gradient, sparse calm stars and a flat cartoon moon */
 export default class Sky {
     constructor(scene) {
         this.material = new THREE.ShaderMaterial({
             uniforms: {
                 uTime: globals.uTime,
-                uZenith: { value: new THREE.Color('#0c0f2e') },
-                uMid: { value: new THREE.Color('#2a2560') },
-                uHorizon: { value: new THREE.Color('#5a3f78') },
-                uHorizonGlow: { value: new THREE.Color('#d98a9a') },
-                uBelow: { value: new THREE.Color('#171233') },
+                uZenith: { value: new THREE.Color('#140f38') },
+                uHorizon: { value: new THREE.Color('#5a4799') },
+                uBelow: { value: new THREE.Color('#151033') },
                 uMoonDir: { value: new THREE.Vector3(-0.5, 0.2, -0.84).normalize() },
                 uMoonColor: { value: new THREE.Color('#fff2d2') },
             },
@@ -25,9 +23,7 @@ export default class Sky {
             fragmentShader: /* glsl */ `
                 uniform float uTime;
                 uniform vec3 uZenith;
-                uniform vec3 uMid;
                 uniform vec3 uHorizon;
-                uniform vec3 uHorizonGlow;
                 uniform vec3 uBelow;
                 uniform vec3 uMoonDir;
                 uniform vec3 uMoonColor;
@@ -46,29 +42,26 @@ export default class Sky {
                     if (h < density) return 0.0;
                     vec3 c = cell + 0.5 + (vec3(hash13(cell + 1.3), hash13(cell + 7.7), hash13(cell + 3.1)) - 0.5) * 0.6;
                     float dist = length(p - c);
-                    float tw = 0.6 + 0.4 * sin(uTime * (1.0 + h * 3.0) + h * 40.0);
-                    return smoothstep(0.16, 0.0, dist) * tw;
+                    float tw = 0.75 + 0.25 * sin(uTime * (0.5 + h * 0.8) + h * 40.0);
+                    return smoothstep(0.14, 0.06, dist) * tw;
                 }
 
                 void main() {
                     vec3 d = normalize(vDir);
                     float h = d.y;
 
-                    vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.25, h));
-                    col = mix(col, uZenith, smoothstep(0.2, 0.85, h));
-                    col += uHorizonGlow * exp(-abs(h - 0.02) * 10.0) * 0.35;
-                    col = mix(col, uBelow, smoothstep(0.0, -0.4, h));
+                    // below -> horizon -> zenith, all one purple family
+                    vec3 col = mix(uHorizon, uZenith, smoothstep(0.0, 0.7, h));
+                    col = mix(col, uBelow, smoothstep(0.0, -0.35, h));
 
-                    // Stars, fading out near the horizon
-                    float stars = starLayer(d, 70.0, 0.93) + starLayer(d, 140.0, 0.96) * 0.6;
-                    col += vec3(1.0, 0.96, 0.9) * stars * smoothstep(0.05, 0.4, h) * 0.9;
+                    float stars = starLayer(d, 70.0, 0.955);
+                    col += vec3(1.0, 0.96, 0.9) * stars * smoothstep(-0.05, 0.3, h) * 0.85;
 
-                    // Moon with a cosy halo
+                    // Flat moon disc with one tight halo
                     float md = dot(d, uMoonDir);
-                    float disc = smoothstep(0.9975, 0.9979, md);
-                    float craters = 0.88 + 0.12 * sin(d.x * 600.0) * sin(d.y * 520.0);
-                    col = mix(col, uMoonColor * craters * 1.3, disc);
-                    col += uMoonColor * (pow(max(md, 0.0), 300.0) * 0.35 + pow(max(md, 0.0), 24.0) * 0.08);
+                    float disc = smoothstep(0.9975, 0.9978, md);
+                    col = mix(col, uMoonColor * 1.2, disc);
+                    col += uMoonColor * pow(max(md, 0.0), 400.0) * 0.3;
 
                     gl_FragColor = vec4(col, 1.0);
                     #include <colorspace_fragment>

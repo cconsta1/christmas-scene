@@ -63,7 +63,7 @@ export default class Decor {
         const lampGeo = new RoundedBoxGeometry(0.22, 0.26, 0.22, 2, 0.04)
         const roofGeo = new THREE.ConeGeometry(0.2, 0.16, 4)
         roofGeo.rotateY(Math.PI / 4)
-        const darkMat = cozyMaterial({ color: '#3b3150', spec: true, rim: 0.3 })
+        const darkMat = cozyMaterial({ color: '#2e2450', spec: true, rim: 0.2 })
 
         LANTERNS.forEach((l, i) => {
             const x = Math.cos(deg(l.a)) * l.r

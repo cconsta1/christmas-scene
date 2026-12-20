@@ -15,8 +15,8 @@ export default class Snowman {
             coal: cozyMaterial({ color: '#2b2535', spec: true }),
             carrot: cozyMaterial({ color: '#ff8c42', rim: 0.2 }),
             blush: cozyMaterial({ color: '#ff9eb5', emissive: 0.25 }),
-            scarf: cozyMaterial({ color: '#e84a5f', rim: 0.2 }),
-            hat: cozyMaterial({ color: '#3aa7a3', rim: 0.2 }),
+            scarf: cozyMaterial({ color: '#e8414f', rim: 0.2 }),
+            hat: cozyMaterial({ color: '#43b062', rim: 0.2 }),
             cream: cozyMaterial({ color: '#fff1d0', rim: 0.2 }),
             wood: cozyMaterial({ color: '#7a4a35' }),
         }
@@ -136,7 +136,7 @@ export default class Snowman {
                 this.wave = 1
                 sound.boing()
                 bursts.emit(new THREE.Vector3(x, this.group.position.y + 2.1, z), {
-                    colors: ['#ff9eb5', '#ffffff', '#ffd166'],
+                    colors: ['#e8414f', '#ffffff', '#ffc24b'],
                     amount: 20,
                     speed: 2.2,
                     up: 1.8,

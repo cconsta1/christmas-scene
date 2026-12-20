@@ -100,7 +100,7 @@ export default class App {
                 this.tree.poke(this.camera)
                 this.sound.arpeggio()
                 this.bursts.emit(hit.point, {
-                    colors: ['#ffb347', '#ff6b6b', '#ffd56b', '#ff8fc8', '#8fe3ff'],
+                    colors: ['#ffc24b', '#e8414f', '#fff1d0', '#8f86ff'],
                     amount: 22,
                     speed: 2.6,
                     up: 1.5,
