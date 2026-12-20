@@ -77,13 +77,13 @@ export default class Decor {
             lamp.position.y = 1.03
             const roof = new THREE.Mesh(roofGeo, darkMat)
             roof.position.y = 1.24
-            const halo = createHalos([{ position: new THREE.Vector3(0, 1.03, 0), color: '#ffb35c', size: 1.5 }], 0.7)
+            const halo = createHalos([{ position: new THREE.Vector3(0, 1.03, 0), color: '#ffb35c', size: 0.85 }], 0.8)
             ;[post, lamp, roof].forEach((mesh) => addOutline(mesh, 1.2))
             group.add(post, lamp, roof, halo)
             scene.add(group)
 
             island.addShadow(x, z, 0.35, 0.5)
-            const pool = island.addPool(x, z, 1.4, 0.4)
+            const pool = island.addPool(x, z, 1.3, 0.4)
 
             const lantern = { group, lamp, pool, boost: 0, seed: i * 1.7 }
             lantern.bouncy = new Bouncy(group, { jumpSpeed: 3, spinOnJump: Math.PI / 2 })

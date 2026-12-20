@@ -57,8 +57,9 @@ export function haloMaterial(intensity = 1) {
             varying vec3 vColor;
             varying float vAlpha;
             void main() {
+                // Tight halo: a small hot core and a short falloff, no wide haze
                 float d = length(gl_PointCoord - 0.5) * 2.0;
-                float a = pow(max(1.0 - d, 0.0), 2.6);
+                float a = pow(max(1.0 - d, 0.0), 3.2) + smoothstep(0.28, 0.18, d) * 0.25;
                 gl_FragColor = vec4(vColor * a * vAlpha * uIntensity, 1.0);
                 #include <colorspace_fragment>
             }

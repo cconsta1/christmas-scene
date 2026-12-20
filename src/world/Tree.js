@@ -76,8 +76,8 @@ export default class Tree {
 
         this.group.add(
             createHalos(
-                bulbs.map((b) => ({ position: b.pos, color: b.color, size: 0.62, phase: b.phase })),
-                0.9
+                bulbs.map((b) => ({ position: b.pos, color: b.color, size: 0.42, phase: b.phase })),
+                0.85
             )
         )
 
@@ -89,10 +89,10 @@ export default class Tree {
         this.star.add(
             createHalos(
                 [
-                    { position: new THREE.Vector3(), color: '#ffcc66', size: 2.6 },
-                    { position: new THREE.Vector3(), color: '#fff3c4', size: 0.9 },
+                    { position: new THREE.Vector3(), color: '#ffc04d', size: 1.6 },
+                    { position: new THREE.Vector3(), color: '#fff3c4', size: 0.75 },
                 ],
-                0.65
+                0.7
             )
         )
         this.group.add(this.star)

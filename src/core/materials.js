@@ -15,7 +15,7 @@ export const globals = {
     uRimColor: { value: new THREE.Color('#cfc8ff') },
     uGlowPos: { value: new THREE.Vector3(0, 1.8, 0) },
     uGlowColor: { value: new THREE.Color('#ff9a4d') },
-    uGlowStrength: { value: 1.25 },
+    uGlowStrength: { value: 1.0 },
     // Tree "flash" wave, triggered when you poke the tree
     uFlash: { value: 0 },
     uFlashY: { value: 0 },
@@ -69,10 +69,12 @@ vec3 cozyShade(vec3 albedo, vec3 n, vec3 wp, vec3 V, float rimAmount) {
 
     vec3 ambient = mix(uGroundAmbient, uSkyAmbient, band(n.y, -0.3));
 
+    // Warm light from the tree, stepped into two tight rings instead of a haze
     vec3 L = uGlowPos - wp;
     float d2 = dot(L, L);
     float facing = dot(n, L * inversesqrt(d2)) * 0.5 + 0.5;
-    float glow = uGlowStrength * facing * facing / (1.0 + d2 * 0.16);
+    float g = facing * facing / (1.0 + d2 * 0.16);
+    float glow = uGlowStrength * (smoothstep(0.1, 0.13, g) * 0.1 + smoothstep(0.3, 0.33, g) * 0.16);
 
     vec3 col = albedo * (ambient + uKeyColor * key + uGlowColor * glow);
 
@@ -211,10 +213,12 @@ void main() {
         }
         col = mix(col, col * vec3(0.52, 0.5, 0.82), shade);
 
+        // Lantern light pools: two flat warm steps with soft-ish edges
         for (int i = 0; i < MAX_POOLS; i++) {
             vec4 p = uPools[i];
             float d = length(vWorldPos.xz - p.xy) / max(p.z, 0.001);
-            col += albedo * uPoolColor * p.w * exp(-d * d * 3.0);
+            float pool = smoothstep(0.75, 0.68, d) * 0.45 + smoothstep(0.4, 0.34, d) * 0.4;
+            col += albedo * uPoolColor * p.w * pool;
         }
     #endif
 
