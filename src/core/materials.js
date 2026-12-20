@@ -1,4 +1,7 @@
 import * as THREE from 'three'
+import { PALETTE } from './palette.js'
+
+const L = PALETTE.light
 
 /**
  * Uniforms shared (by reference) between every material in the scene.
@@ -6,15 +9,20 @@ import * as THREE from 'three'
  */
 export const globals = {
     uTime: { value: 0 },
-    uFogColor: { value: new THREE.Color('#2a2160') },
+    // Advances only when motion is allowed (frozen for prefers-reduced-motion)
+    uMotionTime: { value: 0 },
+    uFogColor: { value: new THREE.Color(PALETTE.sky.fog) },
     uFogRange: { value: new THREE.Vector2(20, 46) },
     uKeyDir: { value: new THREE.Vector3(0.45, 0.85, 0.55).normalize() },
-    uKeyColor: { value: new THREE.Color('#e4e2ff') },
-    uSkyAmbient: { value: new THREE.Color('#4a4290') },
-    uGroundAmbient: { value: new THREE.Color('#2a1f4a') },
-    uRimColor: { value: new THREE.Color('#cfc8ff') },
+    // Hue-shifted toon light ramp: cooler and more saturated as it gets darker
+    uLightHi: { value: new THREE.Color(L.hi) },
+    uLightLit: { value: new THREE.Color(L.lit) },
+    uLightMid: { value: new THREE.Color(L.mid) },
+    uLightShadow: { value: new THREE.Color(L.shadow) },
+    uLightUnder: { value: new THREE.Color(L.under) },
+    uRimColor: { value: new THREE.Color(L.rim) },
     uGlowPos: { value: new THREE.Vector3(0, 1.8, 0) },
-    uGlowColor: { value: new THREE.Color('#ff9a4d') },
+    uGlowColor: { value: new THREE.Color(PALETTE.warm.glow) },
     uGlowStrength: { value: 1.0 },
     // Tree "flash" wave, triggered when you poke the tree
     uFlash: { value: 0 },
@@ -30,9 +38,11 @@ uniform float uTime;
 uniform vec3 uFogColor;
 uniform vec2 uFogRange;
 uniform vec3 uKeyDir;
-uniform vec3 uKeyColor;
-uniform vec3 uSkyAmbient;
-uniform vec3 uGroundAmbient;
+uniform vec3 uLightHi;
+uniform vec3 uLightLit;
+uniform vec3 uLightMid;
+uniform vec3 uLightShadow;
+uniform vec3 uLightUnder;
 uniform vec3 uRimColor;
 uniform vec3 uGlowPos;
 uniform vec3 uGlowColor;
@@ -62,22 +72,26 @@ float band(float x, float edge) {
     return smoothstep(edge - w, edge + w, x);
 }
 
-// 4-band toon ramp (shadow / mid / lit / highlight) + stepped sky ambient
-// + warm glow from the tree + a thin crisp rim
-vec3 cozyShade(vec3 albedo, vec3 n, vec3 wp, vec3 V, float rimAmount) {
+// Hue-shifted 4-band toon light: shadow (violet) / mid (lavender) / lit
+// (periwinkle-white) / highlight, plus deep indigo on down-facing surfaces
+vec3 toonLight(vec3 n) {
     float ndl = dot(n, uKeyDir);
-    float key = band(ndl, 0.0) * 0.45 + band(ndl, 0.4) * 0.4 + band(ndl, 0.78) * 0.15;
+    vec3 light = mix(uLightShadow, uLightMid, band(ndl, 0.0));
+    light = mix(light, uLightLit, band(ndl, 0.4));
+    light = mix(light, uLightHi, band(ndl, 0.8) * 0.6);
+    return mix(uLightUnder, light, band(n.y, -0.35));
+}
 
-    vec3 ambient = mix(uGroundAmbient, uSkyAmbient, band(n.y, -0.3));
+// Toon light + warm gold from the tree (two crisp rings) + a thin crisp rim
+vec3 cozyShade(vec3 albedo, vec3 n, vec3 wp, vec3 V, float rimAmount) {
+    vec3 col = albedo * toonLight(n);
 
-    // Warm light from the tree, stepped into two tight rings instead of a haze
     vec3 L = uGlowPos - wp;
     float d2 = dot(L, L);
     float facing = dot(n, L * inversesqrt(d2)) * 0.5 + 0.5;
     float g = facing * facing / (1.0 + d2 * 0.16);
-    float glow = uGlowStrength * (smoothstep(0.1, 0.13, g) * 0.1 + smoothstep(0.3, 0.33, g) * 0.16);
-
-    vec3 col = albedo * (ambient + uKeyColor * key + uGlowColor * glow);
+    float glow = uGlowStrength * (smoothstep(0.16, 0.18, g) * 0.16 + smoothstep(0.34, 0.36, g) * 0.2);
+    col = mix(col, albedo * uGlowColor, glow);
 
     float fres = 1.0 - max(dot(n, V), 0.0);
     col += uRimColor * band(fres, 0.8) * rimAmount;
@@ -232,7 +246,7 @@ void main() {
         float halfW = mix(0.34, 0.2, u);
         float aa = fwidth(bestD);
         float path = (1.0 - smoothstep(halfW - aa, halfW + aa, bestD)) * smoothstep(1.0, 0.88, u) * onTop;
-        col *= mix(vec3(1.0), vec3(0.85, 0.84, 0.97), path);
+        col *= mix(vec3(1.0), vec3(0.8, 0.78, 1.0), path);
 
         const float STRIDE = 0.42;
         float k = floor(bestS / STRIDE);
@@ -240,7 +254,7 @@ void main() {
         vec2 fp = vec2(bestS - (k + 0.5) * STRIDE, bestSide - side * 0.1) / vec2(0.09, 0.05);
         float fl = length(fp);
         float print = 1.0 - smoothstep(1.0 - fwidth(fl), 1.0, fl);
-        col *= mix(1.0, 0.76, print * path * step(u, 0.84));
+        col = mix(col, albedo * uLightShadow, print * path * step(u, 0.84) * 0.8);
 
         // Contact shadows: a crisp dark core plus a short soft skirt
         float shade = 0.0;
@@ -251,14 +265,15 @@ void main() {
             float skirt = 1.0 - smoothstep(s.z * 0.72, s.z * 1.05 + 0.001, d);
             shade = max(shade, (core * 0.75 + skirt * 0.25) * s.w);
         }
-        col = mix(col, col * vec3(0.5, 0.48, 0.8), shade);
+        // Shadows take the (saturated, cool) shadow colour of the ramp, never grey
+        col = mix(col, albedo * uLightShadow * 0.92, shade);
 
-        // Lantern light pools: two flat warm steps with soft-ish edges
+        // Lantern light pools: two flat warm-gold steps, the warm half of the warm/cool split
         for (int i = 0; i < MAX_POOLS; i++) {
             vec4 p = uPools[i];
             float d = length(vWorldPos.xz - p.xy) / max(p.z, 0.001);
-            float pool = smoothstep(0.75, 0.68, d) * 0.45 + smoothstep(0.4, 0.34, d) * 0.4;
-            col += albedo * uPoolColor * p.w * pool;
+            float pool = smoothstep(0.78, 0.72, d) * 0.5 + smoothstep(0.42, 0.37, d) * 0.35;
+            col = mix(col, albedo * uPoolColor, clamp(pool * p.w, 0.0, 1.0));
         }
     #endif
 
@@ -316,7 +331,7 @@ export function cozyMaterial({
             ...(snow && {
                 uShadows: { value: vec4s(MAX_SHADOWS) },
                 uPools: { value: vec4s(MAX_POOLS) },
-                uPoolColor: { value: new THREE.Color('#ffb066') },
+                uPoolColor: { value: new THREE.Color(PALETTE.warm.pool) },
                 // From the front rim, winding up to the gifts under the tree
                 uPath: {
                     value: [

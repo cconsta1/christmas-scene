@@ -4,6 +4,7 @@ import { cozyMaterial } from '../core/materials.js'
 import { snowHeight, clamp } from '../core/utils.js'
 import Bouncy from '../core/Bouncy.js'
 import { addOutline } from '../core/outline.js'
+import { PALETTE } from '../core/palette.js'
 
 export default class Snowman {
     constructor(scene, { island, bursts, puffs, sound, x = 3.35, z = 1.9 }) {
@@ -11,14 +12,14 @@ export default class Snowman {
         this.bursts = bursts
 
         const mat = {
-            snow: cozyMaterial({ color: '#f4f6ff', rim: 0.2 }),
-            coal: cozyMaterial({ color: '#2b2535', spec: true }),
-            carrot: cozyMaterial({ color: '#ff8c42', rim: 0.2 }),
-            blush: cozyMaterial({ color: '#ff9eb5', emissive: 0.25 }),
-            scarf: cozyMaterial({ color: '#e8414f', rim: 0.2 }),
-            hat: cozyMaterial({ color: '#43b062', rim: 0.2 }),
-            cream: cozyMaterial({ color: '#fff1d0', rim: 0.2 }),
-            wood: cozyMaterial({ color: '#7a4a35' }),
+            snow: cozyMaterial({ color: PALETTE.snow, rim: 0.15 }),
+            coal: cozyMaterial({ color: PALETTE.snowman.coal, spec: true }),
+            carrot: cozyMaterial({ color: PALETTE.snowman.carrot, rim: 0.2 }),
+            blush: cozyMaterial({ color: PALETTE.snowman.blush, emissive: 0.25 }),
+            scarf: cozyMaterial({ color: PALETTE.red, rim: 0.2 }),
+            hat: cozyMaterial({ color: PALETTE.tree.body, rim: 0.2 }),
+            cream: cozyMaterial({ color: PALETTE.cream, rim: 0.2 }),
+            wood: cozyMaterial({ color: PALETTE.snowman.wood }),
         }
         const sphere = new THREE.SphereGeometry(1, 32, 20)
         const ball = (r, material, x, y, z) => {
@@ -115,7 +116,7 @@ export default class Snowman {
             spinOnJump: Math.PI * 2,
             onLand: (impact) => {
                 puffs.emit(new THREE.Vector3(x, this.group.position.y + 0.1, z), {
-                    colors: ['#ffffff', '#e8ecff'],
+                    colors: PALETTE.puff,
                     amount: 18,
                     speed: 2,
                     up: 0.9,
@@ -136,7 +137,7 @@ export default class Snowman {
                 this.wave = 1
                 sound.boing()
                 bursts.emit(new THREE.Vector3(x, this.group.position.y + 2.1, z), {
-                    colors: ['#e8414f', '#ffffff', '#ffc24b'],
+                    colors: [PALETTE.red, PALETTE.puff[0], PALETTE.gold],
                     amount: 20,
                     speed: 2.2,
                     up: 1.8,

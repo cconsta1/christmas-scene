@@ -5,6 +5,7 @@ import { buildPine, snowHeight } from '../core/utils.js'
 import { createHalos } from './Particles.js'
 import Bouncy from '../core/Bouncy.js'
 import { addOutline } from '../core/outline.js'
+import { PALETTE } from '../core/palette.js'
 
 const deg = (d) => (d * Math.PI) / 180
 
@@ -37,9 +38,9 @@ export default class Decor {
                 { y: 0.8, radius: 0.64, height: 0.9, scallops: 6, phase: 1.5 },
                 { y: 1.28, radius: 0.42, height: 0.72, scallops: 5, phase: 0.2 },
             ],
-            trunk: { radius: 0.14, height: 0.4, color: '#6e4433' },
-            dark: '#1b4f4c',
-            light: '#2f8070',
+            trunk: { radius: 0.14, height: 0.4, color: PALETTE.pines.trunk },
+            dark: PALETTE.pines.hem,
+            light: PALETTE.pines.greens[0],
             snowTips: true,
         })
         const pines = new THREE.InstancedMesh(pineGeometry, cozyMaterial({ vertexColors: true, rim: 0 }), PINES.length)
@@ -63,7 +64,7 @@ export default class Decor {
         const lampGeo = new RoundedBoxGeometry(0.22, 0.26, 0.22, 2, 0.04)
         const roofGeo = new THREE.ConeGeometry(0.2, 0.16, 4)
         roofGeo.rotateY(Math.PI / 4)
-        const darkMat = cozyMaterial({ color: '#2e2450', spec: true, rim: 0.2 })
+        const darkMat = cozyMaterial({ color: PALETTE.lantern.metal, spec: true, rim: 0.2 })
 
         LANTERNS.forEach((l, i) => {
             const x = Math.cos(deg(l.a)) * l.r
@@ -73,17 +74,17 @@ export default class Decor {
             group.rotation.y = deg(l.a)
 
             const post = new THREE.Mesh(postGeo, darkMat)
-            const lamp = new THREE.Mesh(lampGeo, cozyMaterial({ color: '#ffcf7a', emissive: 1.1 }))
+            const lamp = new THREE.Mesh(lampGeo, cozyMaterial({ color: PALETTE.lantern.lamp, emissive: 1.1 }))
             lamp.position.y = 1.03
             const roof = new THREE.Mesh(roofGeo, darkMat)
             roof.position.y = 1.24
-            const halo = createHalos([{ position: new THREE.Vector3(0, 1.03, 0), color: '#ffb35c', size: 0.85 }], 0.8)
+            const halo = createHalos([{ position: new THREE.Vector3(0, 1.03, 0), color: PALETTE.warm.halo, size: 0.85 }], 0.8)
             ;[post, lamp, roof].forEach((mesh) => addOutline(mesh, 1.2))
             group.add(post, lamp, roof, halo)
             scene.add(group)
 
             island.addShadow(x, z, 0.35, 0.5)
-            const pool = island.addPool(x, z, 1.3, 0.4)
+            const pool = island.addPool(x, z, 1.35, 0.8)
 
             const lantern = { group, lamp, pool, boost: 0, seed: i * 1.7 }
             lantern.bouncy = new Bouncy(group, { jumpSpeed: 3, spinOnJump: Math.PI / 2 })
@@ -92,7 +93,7 @@ export default class Decor {
                 lantern.boost = 1
                 sound.chime(7 + i)
                 bursts.emit(new THREE.Vector3(x, group.position.y + 1.1, z), {
-                    colors: ['#ffcf7a', '#ffe9b0'],
+                    colors: [PALETTE.lantern.lamp, PALETTE.cream],
                     amount: 16,
                     speed: 1.8,
                     up: 1.4,
@@ -110,7 +111,7 @@ export default class Decor {
             l.boost = Math.max(0, l.boost - dt * 0.8)
             const flicker = 0.08 * Math.sin(time * 11 + l.seed) * Math.sin(time * 6.3 + l.seed * 2)
             l.lamp.material.uniforms.uEmissive.value = 1.1 + flicker + l.boost * 1.5
-            l.pool.w = 0.4 + flicker * 0.6 + l.boost * 0.5
+            l.pool.w = 0.8 + flicker + l.boost * 0.3
         }
     }
 }

@@ -4,12 +4,10 @@ import { cozyMaterial } from '../core/materials.js'
 import { merge } from '../core/utils.js'
 import Bouncy from '../core/Bouncy.js'
 import { addOutline } from '../core/outline.js'
+import { PALETTE } from '../core/palette.js'
 
 // Palette: red + periwinkle gifts, gold and cream ribbons (gold = the scene's warm accent)
-const RED = '#e8414f'
-const PERI = '#8f86ff'
-const GOLD = '#ffc24b'
-const CREAM = '#fff1d0'
+const { red: RED, peri: PERI, gold: GOLD, cream: CREAM } = PALETTE
 const GIFTS = [
     { x: -1.85, z: 1.45, w: 0.72, h: 0.56, d: 0.72, rot: 0.3, base: RED, ribbon: CREAM },
     { x: 1.7, z: 1.45, w: 0.56, h: 0.78, d: 0.56, rot: -0.4, base: PERI, ribbon: GOLD },
@@ -67,7 +65,7 @@ export default class Gifts {
                 jumpSpeed: 4.6,
                 onLand: (impact) => {
                     puffs.emit(new THREE.Vector3(g.x, 0.08, g.z), {
-                        colors: ['#ffffff', '#e8ecff'],
+                        colors: PALETTE.puff,
                         amount: 14,
                         speed: 1.6,
                         up: 0.8,
@@ -81,7 +79,7 @@ export default class Gifts {
             item.click = () => {
                 item.bouncy.jump()
                 bursts.emit(new THREE.Vector3(g.x, g.h + 0.3, g.z), {
-                    colors: [g.base, g.ribbon, '#ffe9a8'],
+                    colors: [g.base, g.ribbon, PALETTE.cream],
                     amount: 26,
                     speed: 3.2,
                     up: 2.2,

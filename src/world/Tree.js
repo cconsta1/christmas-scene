@@ -3,6 +3,7 @@ import { cozyMaterial, globals } from '../core/materials.js'
 import { buildPine, rng } from '../core/utils.js'
 import { createHalos } from './Particles.js'
 import { addOutline } from '../core/outline.js'
+import { PALETTE } from '../core/palette.js'
 
 const TIERS = [
     { y: 0.55, radius: 2.0, height: 1.9, scallops: 8, phase: 0.0 },
@@ -14,8 +15,8 @@ const TIERS = [
 const TOP = 4.35
 
 // Small, fixed palettes cycled in order (never random) so the pattern reads cleanly
-const BULB_COLORS = ['#ffc24b', '#ff5a4f', '#fff1d0']
-const BAUBLE_COLORS = ['#e8414f', '#ffc24b', '#8f86ff']
+const BULB_COLORS = [PALETTE.gold, PALETTE.bulbRed, PALETTE.warmWhite]
+const BAUBLE_COLORS = [PALETTE.red, PALETTE.gold, PALETTE.peri]
 
 export default class Tree {
     constructor(scene) {
@@ -26,9 +27,9 @@ export default class Tree {
         // Body
         const body = buildPine({
             tiers: TIERS,
-            trunk: { radius: 0.32, height: 0.8, color: '#8a5a3c' },
-            dark: '#1f6b45',
-            light: '#43b062',
+            trunk: { radius: 0.32, height: 0.8, color: PALETTE.tree.trunk },
+            dark: PALETTE.tree.hem,
+            light: PALETTE.tree.body,
             radialSegments: 80,
         })
         this.body = new THREE.Mesh(body, cozyMaterial({ vertexColors: true, rim: 0 }))
@@ -86,13 +87,13 @@ export default class Tree {
         // Star
         this.star = new THREE.Group()
         this.star.position.y = TOP + 0.28
-        const starMesh = new THREE.Mesh(this.starGeometry(), cozyMaterial({ color: '#ffcf5a', emissive: 0.75, spec: true, rim: 0.5 }))
+        const starMesh = new THREE.Mesh(this.starGeometry(), cozyMaterial({ color: PALETTE.star.body, emissive: 0.75, spec: true, rim: 0.5 }))
         this.star.add(starMesh)
         this.star.add(
             createHalos(
                 [
-                    { position: new THREE.Vector3(), color: '#ffc04d', size: 1.6 },
-                    { position: new THREE.Vector3(), color: '#fff3c4', size: 0.75 },
+                    { position: new THREE.Vector3(), color: PALETTE.star.halo, size: 1.6 },
+                    { position: new THREE.Vector3(), color: PALETTE.star.core, size: 0.75 },
                 ],
                 0.7
             )

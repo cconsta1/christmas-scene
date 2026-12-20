@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { cozyMaterial } from '../core/materials.js'
 import { ISLAND_RADIUS, snowHeight, noise2, paint, weld } from '../core/utils.js'
 import { addOutline } from '../core/outline.js'
+import { PALETTE } from '../core/palette.js'
 
 /** Floating snow-globe island: a lumpy frosted top on a low-poly rock base */
 export default class Island {
@@ -9,7 +10,7 @@ export default class Island {
         this.group = new THREE.Group()
         scene.add(this.group)
 
-        this.snowMaterial = cozyMaterial({ color: '#f4f2ff', snow: true, rim: 0 })
+        this.snowMaterial = cozyMaterial({ color: PALETTE.snow, snow: true, rim: 0 })
         this.shadows = this.snowMaterial.uniforms.uShadows.value
         this.shadowCount = 0
 
@@ -83,8 +84,8 @@ export default class Island {
         geometry.computeVertexNormals()
 
         // Two flat colours; the toon ramp on flat facets gives a clear lit side and shadow side
-        const rock = new THREE.Color('#8a6cd0')
-        const tip = new THREE.Color('#4a3488')
+        const rock = new THREE.Color(PALETTE.rock)
+        const tip = new THREE.Color(PALETTE.rockTip)
         paint(geometry, (c, x, y) => c.copy(y < -3.6 ? tip : rock))
 
         const mesh = new THREE.Mesh(geometry, cozyMaterial({ vertexColors: true, flat: true, rim: 0 }))

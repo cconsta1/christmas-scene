@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { globals } from '../core/materials.js'
 import { rng } from '../core/utils.js'
+import { PALETTE } from '../core/palette.js'
 
 /** Shared by all point materials so sizes are in world units at any DPR */
 export const pointUniforms = {
@@ -126,7 +127,7 @@ export class Snow {
             uniforms: {
                 uTime: globals.uTime,
                 uResY: pointUniforms.uResY,
-                uColor: { value: new THREE.Color('#f4f2ff') },
+                uColor: { value: new THREE.Color(PALETTE.snowflake) },
             },
             vertexShader: /* glsl */ `
                 uniform float uTime;
@@ -216,7 +217,7 @@ export class Motes {
             uniforms: {
                 uTime: globals.uTime,
                 uResY: pointUniforms.uResY,
-                uColor: { value: new THREE.Color('#ffc24b') },
+                uColor: { value: new THREE.Color(PALETTE.mote) },
             },
             vertexShader: /* glsl */ `
                 uniform float uTime;

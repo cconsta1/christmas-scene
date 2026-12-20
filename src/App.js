@@ -9,6 +9,8 @@ import Tree from './world/Tree.js'
 import Gifts from './world/Gifts.js'
 import Snowman from './world/Snowman.js'
 import Decor from './world/Decor.js'
+import Clouds from './world/Clouds.js'
+import { PALETTE } from './core/palette.js'
 import { Snow, Motes, Bursts, pointUniforms } from './world/Particles.js'
 import { outlineUniforms } from './core/outline.js'
 
@@ -81,6 +83,7 @@ export default class App {
     initWorld() {
         const scene = this.scene
         this.sky = new Sky(scene)
+        this.clouds = new Clouds(scene)
         this.island = new Island(scene)
         this.tree = new Tree(scene)
         this.island.addShadow(0, 0, 2.7, 0.55)
@@ -101,14 +104,14 @@ export default class App {
                 this.tree.poke(this.camera)
                 this.sound.arpeggio()
                 this.bursts.emit(hit.point, {
-                    colors: ['#ffc24b', '#e8414f', '#fff1d0', '#8f86ff'],
+                    colors: [PALETTE.gold, PALETTE.red, PALETTE.cream, PALETTE.peri],
                     amount: 22,
                     speed: 2.6,
                     up: 1.5,
                     size: 0.2,
                 })
                 this.puffs.emit(new THREE.Vector3(0, 3.2, 0), {
-                    colors: ['#ffffff', '#eef1ff'],
+                    colors: PALETTE.puff,
                     amount: 30,
                     speed: 2.4,
                     up: 0.4,
@@ -123,7 +126,7 @@ export default class App {
                 this.tree.pokeStar()
                 this.sound.sparkle()
                 this.bursts.emit(this.tree.starWorldPosition, {
-                    colors: ['#ffd166', '#fff3c4', '#ffb347'],
+                    colors: [PALETTE.star.body, PALETTE.star.core, PALETTE.gold],
                     amount: 40,
                     speed: 4,
                     up: 1.2,
@@ -295,6 +298,7 @@ export default class App {
         const dt = Math.min((now - this.last) / 1000, 1 / 20)
         this.last = now
         globals.uTime.value += dt
+        if (!reducedMotion) globals.uMotionTime.value += dt
         const time = globals.uTime.value
 
         if (this.intro) {
