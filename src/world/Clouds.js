@@ -126,7 +126,8 @@ export default class Clouds {
         })
     }
 
-    set visible(v) {
-        this.meshes.forEach((m) => (m.visible = v))
+    /** Low quality tier: keep only the near bank (the one that reads most) */
+    setLowQuality() {
+        this.meshes.forEach((m, i) => (m.visible = i === 1))
     }
 }

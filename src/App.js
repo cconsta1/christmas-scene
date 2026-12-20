@@ -102,6 +102,7 @@ export default class App {
         this.snow = new Snow(scene, window.innerWidth < 700 ? 550 : 900)
         this.motes = new Motes(scene)
         this.streaks = new Streaks(scene)
+        if (new URLSearchParams(location.search).get('quality') === 'low') this.setLowQuality()
 
         // Tree + star interactions
         const treeItem = {
@@ -276,7 +277,25 @@ export default class App {
         const avg = p.time / p.frames
         p.time = 0
         p.frames = 0
-        if (avg > 1 / 42 && this.pixelRatio > 1) this.setPixelRatio(Math.max(1, this.pixelRatio - 0.25))
+        if (avg > 1 / 42) {
+            if (this.pixelRatio > 1) this.setPixelRatio(Math.max(1, this.pixelRatio - 0.25))
+            else this.setLowQuality()
+        }
+    }
+
+    /**
+     * Last resort when even DPR 1 can't hold a smooth frame: drop the extra
+     * atmosphere (far clouds, wisps, star rays, streaks) and thin the snow.
+     * Also forced with ?quality=low for testing.
+     */
+    setLowQuality() {
+        if (this.lowQuality) return
+        this.lowQuality = true
+        this.clouds.setLowQuality()
+        this.tree.rays.visible = false
+        this.streaks.points.visible = false
+        const snow = this.snow.points.geometry
+        snow.setDrawRange(0, Math.floor(snow.attributes.position.count * 0.6))
     }
 
     /* ---------------------------------------------------------------- */
