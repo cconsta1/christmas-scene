@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { cozyMaterial } from '../core/materials.js'
 import { ISLAND_RADIUS, snowHeight, noise2, paint, weld } from '../core/utils.js'
-import { addOutline } from '../core/outline.js'
+import { addOutline, INK } from '../core/outline.js'
 import { PALETTE } from '../core/palette.js'
 
 /** Floating snow-globe island: a lumpy frosted top on a low-poly rock base */
@@ -36,6 +36,9 @@ export default class Island {
 
         let geometry = new THREE.LatheGeometry(points, 128)
         geometry = weld(geometry)
+        // The outline uses the flat, un-drifted surface: it only ever draws the
+        // island's rim, never stray ink curves along drift crests
+        const hull = geometry.clone()
 
         const p = geometry.attributes.position
         for (let i = 0; i < p.count; i++) {
@@ -48,7 +51,7 @@ export default class Island {
 
         const mesh = new THREE.Mesh(geometry, this.snowMaterial)
         mesh.name = 'snow'
-        addOutline(mesh, 2.0)
+        addOutline(mesh, INK.bold, PALETTE.ink.snow, { geometry: hull })
         return mesh
     }
 
@@ -89,7 +92,7 @@ export default class Island {
         paint(geometry, (c, x, y) => c.copy(y < -3.6 ? tip : rock))
 
         const mesh = new THREE.Mesh(geometry, cozyMaterial({ vertexColors: true, flat: true, rim: 0 }))
-        addOutline(mesh, 2.0)
+        addOutline(mesh, INK.bold, PALETTE.ink.rock)
         return mesh
     }
 

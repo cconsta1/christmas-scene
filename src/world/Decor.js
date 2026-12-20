@@ -4,7 +4,7 @@ import { cozyMaterial } from '../core/materials.js'
 import { buildPine, snowHeight } from '../core/utils.js'
 import { createHalos } from './Particles.js'
 import Bouncy from '../core/Bouncy.js'
-import { addOutline } from '../core/outline.js'
+import { addOutline, INK } from '../core/outline.js'
 import { PALETTE } from '../core/palette.js'
 
 const deg = (d) => (d * Math.PI) / 180
@@ -55,7 +55,7 @@ export default class Decor {
             island.addShadow(x, z, 0.9 * p.s, 0.55)
         })
         pines.computeBoundingSphere()
-        addOutline(pines, 1.4)
+        addOutline(pines, INK.main, PALETTE.ink.pine)
         scene.add(pines)
 
         // Lanterns with warm light pools on the snow
@@ -79,7 +79,9 @@ export default class Decor {
             const roof = new THREE.Mesh(roofGeo, darkMat)
             roof.position.y = 1.24
             const halo = createHalos([{ position: new THREE.Vector3(0, 1.03, 0), color: PALETTE.warm.halo, size: 0.85 }], 0.8)
-            ;[post, lamp, roof].forEach((mesh) => addOutline(mesh, 1.2))
+            addOutline(post, INK.small, PALETTE.ink.metal)
+            addOutline(roof, INK.small, PALETTE.ink.metal)
+            addOutline(lamp, INK.small, PALETTE.ink.gold)
             group.add(post, lamp, roof, halo)
             scene.add(group)
 

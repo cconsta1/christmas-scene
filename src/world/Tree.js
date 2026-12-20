@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { cozyMaterial, globals } from '../core/materials.js'
 import { buildPine, rng } from '../core/utils.js'
 import { createHalos } from './Particles.js'
-import { addOutline } from '../core/outline.js'
+import { addOutline, INK } from '../core/outline.js'
 import { PALETTE } from '../core/palette.js'
 
 const TIERS = [
@@ -33,7 +33,7 @@ export default class Tree {
             radialSegments: 80,
         })
         this.body = new THREE.Mesh(body, cozyMaterial({ vertexColors: true, rim: 0 }))
-        addOutline(this.body, 1.6)
+        addOutline(this.body, INK.main, PALETTE.ink.tree)
         this.group.add(this.body)
 
         // Clean rows: a bulb hangs from every other frill tip, and a bauble sits
@@ -74,7 +74,7 @@ export default class Tree {
             cozyMaterial({ tint: true, spec: true, rim: 0.3 }),
             baubles.map((b) => ({ ...b, phase: 0 }))
         )
-        addOutline(this.baubles, 1.0)
+        addOutline(this.baubles, INK.small, PALETTE.ink.red) // per-instance ink from aTint
         this.group.add(this.baubles)
 
         this.group.add(

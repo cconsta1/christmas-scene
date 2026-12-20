@@ -80,6 +80,7 @@ export const PALETTE = {
         metal: '#120a2a',
         snowman: '#3b30a0',
         star: '#a35200',
+        carrot: '#8a3300',
         hover: '#fff1b8', // hovered pines get a bright warm outline
     },
 }
