@@ -102,19 +102,25 @@ export function createHalos(list, intensity = 1) {
 /* ------------------------------------------------------------------ */
 
 export class Snow {
-    constructor(scene, count = 2200) {
+    /**
+     * Three size tiers: many tiny flakes, some medium, a few big ones.
+     * Far flakes fade back, and flakes inside the tree's volume fade out so
+     * the tree and star stay clean.
+     */
+    constructor(scene, count = 900) {
         const random = rng(42)
         const seeds = new Float32Array(count * 3)
-        const sizes = new Float32Array(count)
+        const tiers = new Float32Array(count)
         for (let i = 0; i < count; i++) {
             seeds[i * 3] = random() * 2 - 1
             seeds[i * 3 + 1] = random()
             seeds[i * 3 + 2] = random() * 2 - 1
-            sizes[i] = random()
+            const r = random()
+            tiers[i] = r < 0.08 ? 2 : r < 0.35 ? 1 : 0
         }
         const geometry = new THREE.BufferGeometry()
         geometry.setAttribute('position', new THREE.BufferAttribute(seeds, 3))
-        geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1))
+        geometry.setAttribute('aTier', new THREE.BufferAttribute(tiers, 1))
 
         const material = new THREE.ShaderMaterial({
             uniforms: {
@@ -125,23 +131,37 @@ export class Snow {
             vertexShader: /* glsl */ `
                 uniform float uTime;
                 ${sizeGLSL}
-                attribute float aSize;
+                attribute float aTier;
                 varying float vAlpha;
+                varying float vSize;
+                varying float vSoft;
                 const float HEIGHT = 17.0;
 
                 void main() {
-                    float speed = 0.35 + aSize * 0.35;
+                    float jitter = fract(position.x * 91.7 + position.z * 37.3);
+                    float speed = 0.18 + aTier * 0.07 + jitter * 0.06;
                     float y = mod(position.y * HEIGHT - uTime * speed, HEIGHT) - 5.5;
-                    float t = uTime * (0.5 + aSize * 0.5) + position.y * 40.0;
+                    float t = uTime * (0.35 + aTier * 0.08) + position.y * 40.0;
                     vec3 p = vec3(position.x * 13.0, y, position.z * 13.0);
-                    p.x += sin(t) * 0.3 + sin(uTime * 0.13 + y * 0.2) * 0.6;
-                    p.z += cos(t * 0.8) * 0.25;
+                    p.x += sin(t) * 0.18 + sin(uTime * 0.08 + y * 0.2) * 0.4;
+                    p.z += cos(t * 0.8) * 0.15;
 
                     vec4 mv = viewMatrix * vec4(p, 1.0);
                     gl_Position = projectionMatrix * mv;
-                    gl_PointSize = min(worldPointSize(0.045 + aSize * 0.07, mv), 22.0);
+                    float size = aTier > 1.5 ? 0.12 : aTier > 0.5 ? 0.075 : 0.045;
+                    vSize = min(worldPointSize(size, mv), 30.0);
+                    gl_PointSize = vSize;
+                    vSoft = aTier > 1.5 ? 2.0 : 1.0; // edge width in pixels
 
-                    vAlpha = smoothstep(2.0, 6.0, -mv.z)
+                    // Keep the tree and star clear: fade flakes inside a cone around them
+                    float coneR = mix(2.7, 0.9, clamp(y / 5.2, 0.0, 1.0));
+                    float clear = y > -0.5 && y < 5.4 ? smoothstep(coneR, coneR + 0.6, length(p.xz)) : 1.0;
+
+                    float depth = -mv.z;
+                    float tierAlpha = aTier > 1.5 ? 0.85 : aTier > 0.5 ? 0.75 : 0.5;
+                    vAlpha = tierAlpha * clear
+                           * smoothstep(2.0, 6.0, depth)
+                           * (1.0 - 0.55 * smoothstep(18.0, 32.0, depth))
                            * smoothstep(-5.5, -3.5, y)
                            * (1.0 - smoothstep(HEIGHT - 8.0, HEIGHT - 5.5, y));
                 }
@@ -149,9 +169,13 @@ export class Snow {
             fragmentShader: /* glsl */ `
                 uniform vec3 uColor;
                 varying float vAlpha;
+                varying float vSize;
+                varying float vSoft;
                 void main() {
+                    // Crisp round disc, anti-aliased over ~1px (2px for big flakes)
                     float d = length(gl_PointCoord - 0.5);
-                    float a = smoothstep(0.5, 0.18, d) * vAlpha * 0.95;
+                    float edge = vSoft / max(vSize, 1.0);
+                    float a = (1.0 - smoothstep(0.5 - edge, 0.5, d)) * vAlpha;
                     if (a < 0.01) discard;
                     gl_FragColor = vec4(uColor, a);
                     #include <colorspace_fragment>
@@ -170,18 +194,18 @@ export class Snow {
 }
 
 /* ------------------------------------------------------------------ */
-/* Motes: warm floating fairy dust around the tree                     */
+/* Motes: a few warm, slow fireflies drifting around the tree          */
 /* ------------------------------------------------------------------ */
 
 export class Motes {
-    constructor(scene, count = 70) {
+    constructor(scene, count = 22) {
         const random = rng(7)
         const pos = new Float32Array(count * 3)
         const phase = new Float32Array(count)
         for (let i = 0; i < count; i++) {
             const a = random() * Math.PI * 2
-            const r = 1.6 + random() * 3.4
-            pos.set([Math.cos(a) * r, 0.3 + random() * 4.2, Math.sin(a) * r], i * 3)
+            const r = 2.3 + random() * 1.9
+            pos.set([Math.cos(a) * r, 0.4 + random() * 3.2, Math.sin(a) * r], i * 3)
             phase[i] = random()
         }
         const geometry = new THREE.BufferGeometry()
@@ -192,7 +216,7 @@ export class Motes {
             uniforms: {
                 uTime: globals.uTime,
                 uResY: pointUniforms.uResY,
-                uColor: { value: new THREE.Color('#ffcf7a') },
+                uColor: { value: new THREE.Color('#ffc24b') },
             },
             vertexShader: /* glsl */ `
                 uniform float uTime;
@@ -200,12 +224,12 @@ export class Motes {
                 attribute float aPhase;
                 varying float vAlpha;
                 void main() {
-                    float t = uTime * 0.5 + aPhase * 50.0;
-                    vec3 p = position + vec3(sin(t * 0.8) * 0.35, sin(t * 1.1) * 0.25, cos(t * 0.7) * 0.35);
+                    float t = uTime * 0.22 + aPhase * 50.0;
+                    vec3 p = position + vec3(sin(t * 0.8) * 0.4, sin(t * 1.1) * 0.25, cos(t * 0.7) * 0.4);
                     vec4 mv = modelViewMatrix * vec4(p, 1.0);
                     gl_Position = projectionMatrix * mv;
-                    vAlpha = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * 1.7 + aPhase * 30.0), 3.0);
-                    gl_PointSize = worldPointSize(0.16, mv);
+                    vAlpha = 0.3 + 0.7 * pow(0.5 + 0.5 * sin(uTime * 0.7 + aPhase * 30.0), 2.0);
+                    gl_PointSize = worldPointSize(0.15, mv);
                 }
             `,
             fragmentShader: /* glsl */ `
@@ -213,8 +237,8 @@ export class Motes {
                 varying float vAlpha;
                 void main() {
                     float d = length(gl_PointCoord - 0.5) * 2.0;
-                    float a = pow(max(1.0 - d, 0.0), 3.0) * vAlpha;
-                    gl_FragColor = vec4(uColor * a * 1.4, 1.0);
+                    float a = (pow(max(1.0 - d, 0.0), 3.0) * 0.7 + smoothstep(0.3, 0.2, d) * 0.5) * vAlpha;
+                    gl_FragColor = vec4(uColor * a, 1.0);
                     #include <colorspace_fragment>
                 }
             `,

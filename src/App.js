@@ -91,7 +91,7 @@ export default class App {
         this.gifts = new Gifts(scene, ctx)
         this.snowman = new Snowman(scene, ctx)
         this.decor = new Decor(scene, ctx)
-        this.snow = new Snow(scene, window.innerWidth < 700 ? 1400 : 2200)
+        this.snow = new Snow(scene, window.innerWidth < 700 ? 550 : 900)
         this.motes = new Motes(scene)
 
         // Tree + star interactions
