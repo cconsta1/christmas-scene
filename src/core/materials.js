@@ -147,6 +147,7 @@ uniform float uRibbonWidth;
 uniform vec4 uShadows[MAX_SHADOWS];   // xy = ground position (x, z), z = radius, w = strength
 uniform vec4 uPools[MAX_POOLS];       // warm light pools from lanterns: xy, radius, intensity
 uniform vec3 uPoolColor;
+uniform vec2 uPath[PATH_POINTS];      // trodden path across the snow (x, z polyline)
 #endif
 
 varying vec3 vNormal;
@@ -205,14 +206,52 @@ void main() {
     #endif
 
     #ifdef USE_SNOW
-        // Blob shadows baked into the snow (no shadow maps needed)
+        // Trodden path with footprints, drawn straight into the snow
+        float onTop = smoothstep(5.95, 5.6, length(vWorldPos.xz)); // fade out before the rim
+        float bestD = 1e9;
+        float bestS = 0.0;
+        float bestSide = 0.0;
+        float total = 0.0;
+        for (int i = 0; i < PATH_POINTS - 1; i++) {
+            vec2 a = uPath[i];
+            vec2 ab = uPath[i + 1] - a;
+            float len = length(ab);
+            vec2 dir = ab / len;
+            vec2 ap = vWorldPos.xz - a;
+            float t = clamp(dot(ap, dir), 0.0, len);
+            vec2 off = ap - dir * t;
+            float d = length(off);
+            if (d < bestD) {
+                bestD = d;
+                bestS = total + t;
+                bestSide = dir.x * off.y - dir.y * off.x;
+            }
+            total += len;
+        }
+        float u = bestS / total;
+        float halfW = mix(0.34, 0.2, u);
+        float aa = fwidth(bestD);
+        float path = (1.0 - smoothstep(halfW - aa, halfW + aa, bestD)) * smoothstep(1.0, 0.88, u) * onTop;
+        col *= mix(vec3(1.0), vec3(0.85, 0.84, 0.97), path);
+
+        const float STRIDE = 0.42;
+        float k = floor(bestS / STRIDE);
+        float side = mod(k, 2.0) < 0.5 ? -1.0 : 1.0;
+        vec2 fp = vec2(bestS - (k + 0.5) * STRIDE, bestSide - side * 0.1) / vec2(0.09, 0.05);
+        float fl = length(fp);
+        float print = 1.0 - smoothstep(1.0 - fwidth(fl), 1.0, fl);
+        col *= mix(1.0, 0.76, print * path * step(u, 0.84));
+
+        // Contact shadows: a crisp dark core plus a short soft skirt
         float shade = 0.0;
         for (int i = 0; i < MAX_SHADOWS; i++) {
             vec4 s = uShadows[i];
             float d = length(vWorldPos.xz - s.xy);
-            shade = max(shade, (1.0 - smoothstep(s.z * 0.35, s.z + 0.001, d)) * s.w);
+            float core = 1.0 - smoothstep(s.z * 0.6, s.z * 0.72 + 0.001, d);
+            float skirt = 1.0 - smoothstep(s.z * 0.72, s.z * 1.05 + 0.001, d);
+            shade = max(shade, (core * 0.75 + skirt * 0.25) * s.w);
         }
-        col = mix(col, col * vec3(0.52, 0.5, 0.82), shade);
+        col = mix(col, col * vec3(0.5, 0.48, 0.8), shade);
 
         // Lantern light pools: two flat warm steps with soft-ish edges
         for (int i = 0; i < MAX_POOLS; i++) {
@@ -234,6 +273,7 @@ void main() {
 
 const MAX_SHADOWS = 24
 const MAX_POOLS = 4
+const PATH_POINTS = 5
 const vec4s = (n) => Array.from({ length: n }, () => new THREE.Vector4(0, 0, 0, 0))
 
 /**
@@ -260,7 +300,7 @@ export function cozyMaterial({
     if (bulb) defines.USE_BULB = ''
     if (spec) defines.USE_SPEC = ''
     if (flat) defines.FLAT_SHADED = ''
-    if (snow) Object.assign(defines, { USE_SNOW: '', MAX_SHADOWS, MAX_POOLS })
+    if (snow) Object.assign(defines, { USE_SNOW: '', MAX_SHADOWS, MAX_POOLS, PATH_POINTS })
     if (ribbon) defines.USE_RIBBON = ''
 
     return new THREE.ShaderMaterial({
@@ -277,6 +317,16 @@ export function cozyMaterial({
                 uShadows: { value: vec4s(MAX_SHADOWS) },
                 uPools: { value: vec4s(MAX_POOLS) },
                 uPoolColor: { value: new THREE.Color('#ffb066') },
+                // From the front rim, winding up to the gifts under the tree
+                uPath: {
+                    value: [
+                        [1.75, 6.0],
+                        [1.0, 5.2],
+                        [1.45, 4.25],
+                        [0.6, 3.45],
+                        [0.05, 2.95],
+                    ].map(([x, z]) => new THREE.Vector2(x, z)),
+                },
             }),
         },
         vertexShader,

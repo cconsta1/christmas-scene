@@ -43,11 +43,23 @@ export const clamp = (x, a, b) => Math.min(Math.max(x, a), b)
 /** Island radius and the soft, lumpy snow height used by everything that sits on it */
 export const ISLAND_RADIUS = 6.4
 
+// A few chunky snow drifts: [x, z, radius, height]
+const DRIFTS = [
+    [4.5, -0.2, 0.75, 0.42],
+    [-4.25, 0.15, 0.8, 0.45],
+    [0.7, -4.1, 0.7, 0.38],
+    [-1.4, 4.4, 0.65, 0.32],
+]
+
 export function snowHeight(x, z) {
     const r = Math.hypot(x, z)
     // One broad octave only: big soft drifts, no fine lumpy noise
     let h = noise2(x * 0.38 + 3.1, z * 0.38 - 1.7) * 0.55
     h *= smoothstep(2.6, 4.4, r) // flat clearing for the tree and gifts
+    for (const [dx, dz, dr, dh] of DRIFTS) {
+        const d = Math.hypot(x - dx, z - dz) / dr
+        if (d < 1) h += dh * (0.5 + 0.5 * Math.cos(Math.PI * d))
+    }
     h *= 1 - smoothstep(ISLAND_RADIUS - 1.4, ISLAND_RADIUS - 0.45, r) // smooth frosting rim
     return h
 }
