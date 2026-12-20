@@ -55,12 +55,19 @@ float flashAt(float y) {
     return uFlash * exp(-d * d);
 }
 
-// Soft two-step toon light + sky ambient + warm glow from the tree + rim
+// Crisp band edge that stays anti-aliased at any zoom level
+float band(float x, float edge) {
+    float w = max(fwidth(x), 1e-4) * 0.75;
+    return smoothstep(edge - w, edge + w, x);
+}
+
+// 4-band toon ramp (shadow / mid / lit / highlight) + stepped sky ambient
+// + warm glow from the tree + a thin crisp rim
 vec3 cozyShade(vec3 albedo, vec3 n, vec3 wp, vec3 V, float rimAmount) {
     float ndl = dot(n, uKeyDir);
-    float key = smoothstep(-0.05, 0.12, ndl) * 0.55 + smoothstep(0.42, 0.58, ndl) * 0.45;
+    float key = band(ndl, 0.0) * 0.45 + band(ndl, 0.4) * 0.4 + band(ndl, 0.78) * 0.15;
 
-    vec3 ambient = mix(uGroundAmbient, uSkyAmbient, n.y * 0.5 + 0.5);
+    vec3 ambient = mix(uGroundAmbient, uSkyAmbient, band(n.y, -0.3));
 
     vec3 L = uGlowPos - wp;
     float d2 = dot(L, L);
@@ -70,7 +77,7 @@ vec3 cozyShade(vec3 albedo, vec3 n, vec3 wp, vec3 V, float rimAmount) {
     vec3 col = albedo * (ambient + uKeyColor * key + uGlowColor * glow);
 
     float fres = 1.0 - max(dot(n, V), 0.0);
-    col += uRimColor * smoothstep(0.6, 1.0, fres) * rimAmount;
+    col += uRimColor * band(fres, 0.8) * rimAmount;
     return col;
 }
 
@@ -189,8 +196,9 @@ void main() {
     #endif
 
     #ifdef USE_SPEC
-        float spec = pow(max(dot(reflect(-uKeyDir, n), V), 0.0), 36.0);
-        col += vec3(1.0, 0.97, 0.92) * smoothstep(0.45, 0.55, spec) * 0.7;
+        // Cartoon highlight: one crisp white spot
+        float spec = pow(max(dot(reflect(-uKeyDir, n), V), 0.0), 24.0);
+        col += vec3(1.0, 0.98, 0.94) * band(spec, 0.5) * 0.85;
     #endif
 
     #ifdef USE_SNOW
@@ -208,15 +216,6 @@ void main() {
             float d = length(vWorldPos.xz - p.xy) / max(p.z, 0.001);
             col += albedo * uPoolColor * p.w * exp(-d * d * 3.0);
         }
-
-        // Sparkly snow glitter that shimmers as the camera moves
-        vec2 gp = vWorldPos.xz * 14.0;
-        vec2 cell = floor(gp);
-        float h = hash12(cell);
-        vec2 jitter = vec2(hash12(cell + 7.1), hash12(cell + 3.7)) - 0.5;
-        float dotMask = smoothstep(0.16, 0.0, length(fract(gp) - 0.5 - jitter * 0.6));
-        float shimmer = step(0.93, h) * smoothstep(0.6, 1.0, sin(uTime * 2.0 + h * 60.0 + dot(V, vec3(9.0, 5.0, 7.0))));
-        col += vec3(1.0, 0.95, 0.9) * dotMask * shimmer * 0.9;
     #endif
 
     col += albedo * uEmissive;

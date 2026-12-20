@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { cozyMaterial } from '../core/materials.js'
 import { ISLAND_RADIUS, snowHeight, noise2, paint, weld, smoothstep } from '../core/utils.js'
+import { addOutline } from '../core/outline.js'
 
 /** Floating snow-globe island: a lumpy frosted top on a low-poly rock base */
 export default class Island {
@@ -8,7 +9,7 @@ export default class Island {
         this.group = new THREE.Group()
         scene.add(this.group)
 
-        this.snowMaterial = cozyMaterial({ color: '#eef1ff', snow: true, rim: 0.12 })
+        this.snowMaterial = cozyMaterial({ color: '#eef1ff', snow: true, rim: 0 })
         this.shadows = this.snowMaterial.uniforms.uShadows.value
         this.shadowCount = 0
 
@@ -46,6 +47,7 @@ export default class Island {
 
         const mesh = new THREE.Mesh(geometry, this.snowMaterial)
         mesh.name = 'snow'
+        addOutline(mesh, 2.0)
         return mesh
     }
 
@@ -85,7 +87,9 @@ export default class Island {
             c.copy(top).lerp(mid, Math.min(t * 2, 1)).lerp(bottom, Math.max(t * 2 - 1, 0))
         })
 
-        return new THREE.Mesh(geometry, cozyMaterial({ vertexColors: true, flat: true, rim: 0.35 }))
+        const mesh = new THREE.Mesh(geometry, cozyMaterial({ vertexColors: true, flat: true, rim: 0.35 }))
+        addOutline(mesh, 2.0)
+        return mesh
     }
 
     /** Register a soft blob shadow; returns a handle to move/resize it */

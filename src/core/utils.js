@@ -45,8 +45,8 @@ export const ISLAND_RADIUS = 6.4
 
 export function snowHeight(x, z) {
     const r = Math.hypot(x, z)
+    // One broad octave only: big soft drifts, no fine lumpy noise
     let h = noise2(x * 0.38 + 3.1, z * 0.38 - 1.7) * 0.55
-    h += noise2(x * 1.1 - 8.0, z * 1.1 + 2.0) * 0.08
     h *= smoothstep(2.6, 4.4, r) // flat clearing for the tree and gifts
     h *= 1 - smoothstep(ISLAND_RADIUS - 1.4, ISLAND_RADIUS - 0.45, r) // smooth frosting rim
     return h
@@ -87,7 +87,7 @@ export function merge(geometries) {
     return mergeGeometries(clean, false)
 }
 
-/** Scalloped pine tiers (the cute "frilly skirt" look) with baked gradient colours */
+/** Scalloped pine tiers (the cute "frilly skirt" look) with stepped, flat colours */
 export function buildPine({
     tiers,
     trunk = { radius: 0.2, height: 0.6, color: '#7a4a35' },
@@ -103,7 +103,8 @@ export function buildPine({
 
     tiers.forEach((tier) => {
         const { y, radius, height, scallops, phase = 0 } = tier
-        let g = new THREE.ConeGeometry(radius, height, radialSegments, 6)
+        // 12 rows so the colour steps stay crisp (colours are per vertex)
+        let g = new THREE.ConeGeometry(radius, height, radialSegments, 12)
         const p = g.attributes.position
         for (let i = 0; i < p.count; i++) {
             const x = p.getX(i)
@@ -114,18 +115,19 @@ export function buildPine({
             const edge = 1 - smoothstep(0.0, 0.35, t)
             const r = Math.hypot(x, z)
             const wave = Math.sin(a * scallops + phase)
-            const k = 1 + 0.07 * wave * edge
+            const k = 1 + 0.09 * wave * edge
             // Frill tips poke outwards and droop down a little
-            p.setXYZ(i, x * k, ly - 0.09 * (1 + wave) * edge * (r / radius), z * k)
+            p.setXYZ(i, x * k, ly - 0.11 * (1 + wave) * edge * (r / radius), z * k)
         }
         g = weld(g)
         paint(g, (c, x, ly, z) => {
             const t = (ly + height / 2) / height
-            c.copy(darkC).lerp(lightC, Math.pow(Math.max(t, 0), 0.8))
+            // Flat colour with a darker hem: the toon ramp does the rest
+            c.copy(t < 0.12 ? darkC : lightC)
             if (snowTips) {
                 const a = Math.atan2(z, x)
-                const line = 0.72 + 0.06 * Math.sin(a * 5.0)
-                c.lerp(snowC, smoothstep(line, line + 0.08, t))
+                const line = 0.66 + 0.06 * Math.sin(a * 5.0)
+                if (t > line) c.copy(snowC)
             }
         })
         g.translate(0, y + height / 2, 0)

@@ -10,6 +10,7 @@ import Gifts from './world/Gifts.js'
 import Snowman from './world/Snowman.js'
 import Decor from './world/Decor.js'
 import { Snow, Motes, Bursts, pointUniforms } from './world/Particles.js'
+import { outlineUniforms } from './core/outline.js'
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
@@ -226,6 +227,7 @@ export default class App {
         this.renderer.setPixelRatio(this.pixelRatio)
         this.renderer.setSize(w, h)
         pointUniforms.uResY.value = h * this.pixelRatio
+        outlineUniforms.uViewport.value.set(w, h)
     }
 
     setPixelRatio(pr) {

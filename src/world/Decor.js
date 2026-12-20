@@ -4,6 +4,7 @@ import { cozyMaterial } from '../core/materials.js'
 import { buildPine, snowHeight } from '../core/utils.js'
 import { createHalos } from './Particles.js'
 import Bouncy from '../core/Bouncy.js'
+import { addOutline } from '../core/outline.js'
 
 const deg = (d) => (d * Math.PI) / 180
 
@@ -37,11 +38,11 @@ export default class Decor {
                 { y: 1.28, radius: 0.42, height: 0.72, scallops: 5, phase: 0.2 },
             ],
             trunk: { radius: 0.14, height: 0.4, color: '#6e4433' },
-            dark: '#1a4a4a',
-            light: '#4aa585',
+            dark: '#1b4f4c',
+            light: '#2f8070',
             snowTips: true,
         })
-        const pines = new THREE.InstancedMesh(pineGeometry, cozyMaterial({ vertexColors: true, rim: 0.25 }), PINES.length)
+        const pines = new THREE.InstancedMesh(pineGeometry, cozyMaterial({ vertexColors: true, rim: 0 }), PINES.length)
         const m = new THREE.Matrix4()
         const q = new THREE.Quaternion()
         PINES.forEach((p, i) => {
@@ -53,6 +54,7 @@ export default class Decor {
             island.addShadow(x, z, 0.9 * p.s, 0.55)
         })
         pines.computeBoundingSphere()
+        addOutline(pines, 1.4)
         scene.add(pines)
 
         // Lanterns with warm light pools on the snow
@@ -76,6 +78,7 @@ export default class Decor {
             const roof = new THREE.Mesh(roofGeo, darkMat)
             roof.position.y = 1.24
             const halo = createHalos([{ position: new THREE.Vector3(0, 1.03, 0), color: '#ffb35c', size: 1.5 }], 0.7)
+            ;[post, lamp, roof].forEach((mesh) => addOutline(mesh, 1.2))
             group.add(post, lamp, roof, halo)
             scene.add(group)
 

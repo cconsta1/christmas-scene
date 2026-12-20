@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { cozyMaterial } from '../core/materials.js'
 import { snowHeight, clamp } from '../core/utils.js'
 import Bouncy from '../core/Bouncy.js'
+import { addOutline } from '../core/outline.js'
 
 export default class Snowman {
     constructor(scene, { island, bursts, puffs, sound, x = 3.35, z = 1.9 }) {
@@ -35,6 +36,7 @@ export default class Snowman {
         const bottom = ball(0.55, mat.snow, 0, 0.48, 0)
         const middle = ball(0.4, mat.snow, 0, 1.1, 0)
         this.group.add(bottom, middle)
+        const inked = [bottom, middle]
 
         // Buttons
         for (let i = 0; i < 3; i++) {
@@ -50,6 +52,7 @@ export default class Snowman {
         tail.position.set(0.16, 1.22, 0.27)
         tail.rotation.set(0.25, 0, 0.18)
         this.group.add(scarf, tail)
+        inked.push(scarf, tail)
 
         // Arms (the right one waves)
         const armGeo = new THREE.CylinderGeometry(0.025, 0.035, 0.6, 6)
@@ -61,12 +64,15 @@ export default class Snowman {
         this.rightArm.position.set(0.36, 1.15, 0)
         this.rightArm.rotation.z = -1.0
         this.group.add(leftArm, this.rightArm)
+        inked.push(leftArm, this.rightArm)
 
         // Head
         this.head = new THREE.Group()
         this.head.position.y = 1.62
         this.group.add(this.head)
-        this.head.add(ball(0.3, mat.snow, 0, 0, 0))
+        const headBall = ball(0.3, mat.snow, 0, 0, 0)
+        this.head.add(headBall)
+        inked.push(headBall)
 
         this.eyes = new THREE.Group()
         this.eyes.position.set(0, 0.06, 0.27)
@@ -88,6 +94,7 @@ export default class Snowman {
         carrot.rotation.x = Math.PI / 2
         carrot.position.set(0, -0.01, 0.4)
         this.head.add(carrot)
+        inked.push(carrot)
 
         // Beanie
         const beanie = new THREE.Mesh(new THREE.SphereGeometry(0.31, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat.hat)
@@ -98,6 +105,8 @@ export default class Snowman {
         band.position.y = 0.1
         const pom = ball(0.09, mat.cream, 0, 0.36, 0)
         this.head.add(beanie, band, pom)
+        inked.push(beanie, band, pom)
+        inked.forEach((mesh) => addOutline(mesh, 1.3))
 
         // Interaction
         this.shadow = island.addShadow(x, z, 0.85, 0.75)

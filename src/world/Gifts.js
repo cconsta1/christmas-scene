@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { cozyMaterial } from '../core/materials.js'
 import { merge } from '../core/utils.js'
 import Bouncy from '../core/Bouncy.js'
+import { addOutline } from '../core/outline.js'
 
 const GIFTS = [
     { x: -1.85, z: 1.45, w: 0.72, h: 0.56, d: 0.72, rot: 0.3, base: '#ff6b6b', ribbon: '#fff3d6' },
@@ -44,6 +45,7 @@ export default class Gifts {
                 cozyMaterial({ color: g.base, ribbon: g.ribbon, ribbonWidth, rim: 0.25 })
             )
             box.position.y = g.h / 2
+            addOutline(box, 1.4)
             group.add(box)
 
             const bow = new THREE.Mesh(getBowGeometry(), cozyMaterial({ color: g.ribbon, spec: true, rim: 0.25 }))

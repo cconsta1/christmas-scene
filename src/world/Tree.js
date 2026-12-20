@@ -2,13 +2,14 @@ import * as THREE from 'three'
 import { cozyMaterial, globals } from '../core/materials.js'
 import { buildPine, rng } from '../core/utils.js'
 import { createHalos } from './Particles.js'
+import { addOutline } from '../core/outline.js'
 
 const TIERS = [
-    { y: 0.55, radius: 2.0, height: 1.9, scallops: 10, phase: 0.0 },
-    { y: 1.3, radius: 1.65, height: 1.75, scallops: 9, phase: 1.1 },
-    { y: 2.05, radius: 1.3, height: 1.5, scallops: 8, phase: 2.3 },
-    { y: 2.75, radius: 0.95, height: 1.25, scallops: 7, phase: 0.7 },
-    { y: 3.35, radius: 0.6, height: 1.0, scallops: 6, phase: 1.9 },
+    { y: 0.55, radius: 2.0, height: 1.9, scallops: 8, phase: 0.0 },
+    { y: 1.3, radius: 1.65, height: 1.75, scallops: 8, phase: 1.1 },
+    { y: 2.05, radius: 1.3, height: 1.5, scallops: 6, phase: 2.3 },
+    { y: 2.75, radius: 0.95, height: 1.25, scallops: 6, phase: 0.7 },
+    { y: 3.35, radius: 0.6, height: 1.0, scallops: 4, phase: 1.9 },
 ]
 const TOP = 4.35
 
@@ -25,11 +26,12 @@ export default class Tree {
         const body = buildPine({
             tiers: TIERS,
             trunk: { radius: 0.32, height: 0.8, color: '#8a5a3c' },
-            dark: '#174f45',
-            light: '#63c48f',
+            dark: '#1f6a55',
+            light: '#3fa477',
             radialSegments: 80,
         })
-        this.body = new THREE.Mesh(body, cozyMaterial({ vertexColors: true, rim: 0.22 }))
+        this.body = new THREE.Mesh(body, cozyMaterial({ vertexColors: true, rim: 0 }))
+        addOutline(this.body, 1.6)
         this.group.add(this.body)
 
         // Bulbs sit on the frill tips, baubles between them
@@ -69,6 +71,7 @@ export default class Tree {
             cozyMaterial({ tint: true, spec: true, rim: 0.3 }),
             baubles.map((b) => ({ ...b, phase: 0 }))
         )
+        addOutline(this.baubles, 1.0)
         this.group.add(this.baubles)
 
         this.group.add(
