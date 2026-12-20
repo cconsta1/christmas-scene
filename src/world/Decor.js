@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { cozyMaterial } from '../core/materials.js'
+import { cozyMaterial, globals } from '../core/materials.js'
 import { snowHeight } from '../core/utils.js'
 import { createHalos } from './Particles.js'
 import Bouncy from '../core/Bouncy.js'
@@ -72,9 +72,13 @@ export default class Decor {
         for (const l of this.lanterns) {
             l.bouncy.update(dt)
             l.boost = Math.max(0, l.boost - dt * 0.8)
-            const flicker = 0.08 * Math.sin(time * 11 + l.seed) * Math.sin(time * 6.3 + l.seed * 2)
+            // Slow, low flame flicker and a gently breathing light pool
+            // (driven by motion time, so it holds still under reduced motion)
+            const t = globals.uMotionTime.value
+            const flicker = 0.05 * Math.sin(t * 2.3 + l.seed) + 0.03 * Math.sin(t * 3.7 + l.seed * 2.1)
+            const breathe = 0.05 * Math.sin(t * 0.7 + l.seed)
             l.lamp.material.uniforms.uEmissive.value = 1.1 + flicker + l.boost * 1.5
-            l.pool.w = 0.8 + flicker + l.boost * 0.3
+            l.pool.w = 0.8 + flicker * 0.6 + breathe + l.boost * 0.3
         }
     }
 }

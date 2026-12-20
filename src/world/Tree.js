@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { cozyMaterial, globals } from '../core/materials.js'
 import { buildPine, rng } from '../core/utils.js'
-import { createHalos, createRing } from './Particles.js'
+import { createHalos, createRing, createRays } from './Particles.js'
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { reducedMotion } from '../core/motion.js'
 import { addOutline, INK } from '../core/outline.js'
 import { PALETTE } from '../core/palette.js'
@@ -88,7 +89,11 @@ export default class Tree {
         // Star
         this.star = new THREE.Group()
         this.star.position.y = TOP + 0.28
+        // Faint sunburst behind the star (one additive quad), turning slowly
+        this.rays = createRays(PALETTE.star.halo)
+        this.star.add(this.rays)
         const starMesh = new THREE.Mesh(this.starGeometry(), cozyMaterial({ color: PALETTE.star.body, emissive: 0.75, spec: true, rim: 0.5 }))
+        addOutline(starMesh, INK.small, PALETTE.ink.star)
         this.star.add(starMesh)
         this.star.add(
             createHalos(
@@ -135,25 +140,39 @@ export default class Tree {
         return mesh
     }
 
+    /** A chunky 5-point star with rounded tips and a soft, pillowy bevel */
     starGeometry() {
-        const shape = new THREE.Shape()
         const points = 5
+        const corners = []
         for (let i = 0; i < points * 2; i++) {
-            const r = i % 2 === 0 ? 0.36 : 0.16
+            const r = i % 2 === 0 ? 0.34 : 0.17
             const a = (i / (points * 2)) * Math.PI * 2 + Math.PI / 2
-            const x = Math.cos(a) * r
-            const y = Math.sin(a) * r
-            i === 0 ? shape.moveTo(x, y) : shape.lineTo(x, y)
+            corners.push(new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r))
         }
+        // Round every corner: cut it back along both edges and curve through it
+        const shape = new THREE.Shape()
+        corners.forEach((c, i) => {
+            const prev = corners[(i + corners.length - 1) % corners.length]
+            const next = corners[(i + 1) % corners.length]
+            const cut = i % 2 === 0 ? 0.05 : 0.035
+            const a = c.clone().lerp(prev, cut / c.distanceTo(prev))
+            const b = c.clone().lerp(next, cut / c.distanceTo(next))
+            i === 0 ? shape.moveTo(a.x, a.y) : shape.lineTo(a.x, a.y)
+            shape.quadraticCurveTo(c.x, c.y, b.x, b.y)
+        })
         shape.closePath()
-        const g = new THREE.ExtrudeGeometry(shape, {
-            depth: 0.08,
+        let g = new THREE.ExtrudeGeometry(shape, {
+            depth: 0.06,
+            curveSegments: 4,
             bevelEnabled: true,
-            bevelThickness: 0.06,
-            bevelSize: 0.05,
-            bevelSegments: 4,
+            bevelThickness: 0.09,
+            bevelSize: 0.065,
+            bevelSegments: 5,
         })
         g.center()
+        // Weld so normals are smooth across the bevel: a rounded, pillowy edge
+        g.deleteAttribute('uv')
+        g = mergeVertices(g, 1e-4)
         g.computeVertexNormals()
         return g
     }

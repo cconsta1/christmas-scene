@@ -12,7 +12,7 @@ import Decor from './world/Decor.js'
 import Clouds from './world/Clouds.js'
 import Forest from './world/Forest.js'
 import { PALETTE } from './core/palette.js'
-import { Snow, Motes, Bursts, pointUniforms } from './world/Particles.js'
+import { Snow, Motes, Bursts, Streaks, pointUniforms } from './world/Particles.js'
 import { outlineUniforms } from './core/outline.js'
 
 import { reducedMotion } from './core/motion.js'
@@ -101,6 +101,7 @@ export default class App {
         this.forest = new Forest(scene, ctx)
         this.snow = new Snow(scene, window.innerWidth < 700 ? 550 : 900)
         this.motes = new Motes(scene)
+        this.streaks = new Streaks(scene)
 
         // Tree + star interactions
         const treeItem = {

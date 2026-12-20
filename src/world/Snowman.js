@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { cozyMaterial } from '../core/materials.js'
+import { cozyMaterial, globals } from '../core/materials.js'
 import { snowHeight, clamp } from '../core/utils.js'
 import Bouncy from '../core/Bouncy.js'
 import { addOutline, INK } from '../core/outline.js'
@@ -15,7 +15,8 @@ export default class Snowman {
         const mat = {
             snow: cozyMaterial({ color: PALETTE.snow, rim: 0.15 }),
             coal: cozyMaterial({ color: PALETTE.snowman.coal, spec: true }),
-            carrot: cozyMaterial({ color: PALETTE.snowman.carrot, rim: 0.2 }),
+            carrot: cozyMaterial({ color: PALETTE.snowman.carrot, spec: true, rim: 0.2 }),
+            sparkle: cozyMaterial({ color: PALETTE.snow, emissive: 0.6 }),
             blush: cozyMaterial({ color: PALETTE.snowman.blush, emissive: 0.25 }),
             scarf: cozyMaterial({ color: PALETTE.red, rim: 0.2 }),
             hat: cozyMaterial({ color: PALETTE.tree.body, rim: 0.2 }),
@@ -49,10 +50,14 @@ export default class Snowman {
         // Scarf
         const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.085, 12, 28), mat.scarf)
         scarf.rotation.x = Math.PI / 2
-        scarf.position.y = 1.4
-        const tail = new THREE.Mesh(new RoundedBoxGeometry(0.15, 0.42, 0.07, 2, 0.03), mat.scarf)
-        tail.position.set(0.16, 1.22, 0.27)
+        scarf.position.y = 1.37
+        // The tail hangs from its top edge so it can flutter in the wind
+        const tailGeo = new RoundedBoxGeometry(0.15, 0.42, 0.07, 2, 0.03)
+        tailGeo.translate(0, -0.21, 0)
+        const tail = new THREE.Mesh(tailGeo, mat.scarf)
         tail.rotation.set(0.25, 0, 0.18)
+        tail.position.set(0.16, 1.19, 0.27).add(new THREE.Vector3(0, 0.21, 0).applyEuler(tail.rotation))
+        this.tail = tail
         this.group.add(scarf, tail)
         inked.push([scarf, PALETTE.ink.red], [tail, PALETTE.ink.red])
 
@@ -76,9 +81,14 @@ export default class Snowman {
         this.head.add(headBall)
         inked.push([headBall, PALETTE.ink.snowman])
 
+        // Clear coal eyes with a tiny catch-light each
         this.eyes = new THREE.Group()
-        this.eyes.position.set(0, 0.06, 0.27)
-        this.eyes.add(ball(0.042, mat.coal, -0.1, 0, 0), ball(0.042, mat.coal, 0.1, 0, 0))
+        this.eyes.position.set(0, 0.015, 0.27)
+        for (const ex of [-0.1, 0.1]) {
+            const eye = ball(0.055, mat.coal, ex, 0, 0)
+            eye.scale.set(0.045, 0.054, 0.04)
+            this.eyes.add(eye, ball(0.014, mat.sparkle, ex + 0.015, 0.02, 0.034))
+        }
         this.head.add(this.eyes)
 
         const cheekL = ball(0.055, mat.blush, -0.17, -0.04, 0.23)
@@ -87,14 +97,17 @@ export default class Snowman {
         cheekR.scale.set(0.055, 0.035, 0.03)
         this.head.add(cheekL, cheekR)
 
-        for (let i = 0; i < 5; i++) {
-            const a = -0.5 + i * 0.25
-            this.head.add(ball(0.02, mat.coal, Math.sin(a) * 0.11, -0.125 + (1 - Math.cos(a)) * 0.3, 0.275))
-        }
+        // A simple coal smile: one short arc, tilted to sit on the face
+        // wide enough that both ends show either side of the carrot
+        const arc = Math.PI * 0.55
+        const smile = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.015, 6, 18, arc), mat.coal)
+        smile.rotation.set(0.15, 0, -Math.PI / 2 - arc / 2)
+        smile.position.set(0, -0.002, 0.293)
+        this.head.add(smile)
 
-        const carrot = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.3, 10), mat.carrot)
-        carrot.rotation.x = Math.PI / 2
-        carrot.position.set(0, -0.01, 0.4)
+        const carrot = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.3, 12), mat.carrot)
+        carrot.rotation.x = Math.PI / 2 - 0.08
+        carrot.position.set(0, -0.012, 0.4)
         this.head.add(carrot)
         inked.push([carrot, PALETTE.ink.carrot])
 
@@ -175,6 +188,13 @@ export default class Snowman {
         }
         this.blink = Math.max(0, this.blink - dt)
         this.eyes.scale.y = this.blink > 0 ? 0.15 : 1
+
+        // Scarf tail flutters with the shared wind (still when the wind is 0)
+        const wind = globals.uWind.value.z
+        const t = globals.uMotionTime.value
+        const flap = wind * (0.5 + 0.5 * Math.sin(t * 1.3))
+        this.tail.rotation.x = 0.25 + flap * (0.25 + 0.08 * Math.sin(t * 7.1))
+        this.tail.rotation.z = 0.18 + flap * 0.1 * Math.sin(t * 5.3 + 1)
 
         // Wave the right arm
         this.wave = reducedMotion ? 0 : Math.max(0, this.wave - dt * 0.7)

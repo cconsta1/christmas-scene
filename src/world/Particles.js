@@ -146,6 +146,122 @@ export function createRing(color) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Star rays: a faint, slowly turning sunburst (one additive quad)     */
+/* ------------------------------------------------------------------ */
+
+export function createRays(color, size = 2.6) {
+    const material = new THREE.ShaderMaterial({
+        uniforms: {
+            uMotionTime: globals.uMotionTime,
+            uColor: { value: new THREE.Color(color) },
+            uStrength: { value: 0.06 },
+        },
+        vertexShader: /* glsl */ `
+            varying vec2 vUv;
+            void main() {
+                vUv = position.xy;
+                vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+                mv.xy += position.xy * ${size.toFixed(2)};
+                gl_Position = projectionMatrix * mv;
+            }
+        `,
+        fragmentShader: /* glsl */ `
+            uniform float uMotionTime;
+            uniform vec3 uColor;
+            uniform float uStrength;
+            varying vec2 vUv;
+            void main() {
+                float r = length(vUv);
+                float a = atan(vUv.y, vUv.x);
+                // Two sets of soft rays turning slowly in opposite directions
+                float rays = pow(0.5 + 0.5 * cos(a * 7.0 + uMotionTime * 0.12), 8.0)
+                           + 0.7 * pow(0.5 + 0.5 * cos(a * 12.0 - uMotionTime * 0.08 + 1.3), 12.0);
+                float fall = pow(smoothstep(1.0, 0.1, r), 2.0) * smoothstep(0.08, 0.24, r);
+                gl_FragColor = vec4(uColor * rays * fall * uStrength, 1.0);
+                #include <colorspace_fragment>
+            }
+        `,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+    })
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material)
+    mesh.frustumCulled = false
+    mesh.renderOrder = 9
+    return mesh
+}
+
+/* ------------------------------------------------------------------ */
+/* Streaks: a few wind-blown snow streaks, stretched along the wind    */
+/* ------------------------------------------------------------------ */
+
+export class Streaks {
+    constructor(scene, count = 22) {
+        const random = rng(11)
+        const seeds = new Float32Array(count * 3)
+        for (let i = 0; i < count; i++) seeds.set([random(), random(), random()], i * 3)
+        const geometry = new THREE.BufferGeometry()
+        geometry.setAttribute('position', new THREE.BufferAttribute(seeds, 3))
+        const material = new THREE.ShaderMaterial({
+            uniforms: {
+                uMotionTime: globals.uMotionTime,
+                uWind: globals.uWind,
+                uResY: pointUniforms.uResY,
+                uColor: { value: new THREE.Color(PALETTE.snowflake) },
+            },
+            vertexShader: /* glsl */ `
+                uniform float uMotionTime;
+                uniform vec3 uWind;
+                ${sizeGLSL}
+                varying float vAlpha;
+                varying vec2 vDir;
+                const float SPAN = 22.0;
+                void main() {
+                    vec3 w = normalize(vec3(uWind.x, -0.12, uWind.y));
+                    vec3 side = normalize(cross(w, vec3(0.0, 1.0, 0.0)));
+                    float speed = 2.2 + position.z * 1.2;
+                    float s = mod(uMotionTime * speed + position.x * SPAN, SPAN);
+                    vec3 p = w * (s - SPAN * 0.5) + side * (position.y - 0.5) * 16.0;
+                    p.y += 0.5 + position.z * 4.5;
+                    vec4 mv = viewMatrix * vec4(p, 1.0);
+                    gl_Position = projectionMatrix * mv;
+                    // Screen-space direction of the wind at this point
+                    vec4 ahead = projectionMatrix * viewMatrix * vec4(p + w, 1.0);
+                    vDir = normalize(ahead.xy / ahead.w - gl_Position.xy / gl_Position.w + 1e-5);
+                    gl_PointSize = min(worldPointSize(0.6, mv), 64.0);
+                    // Fade in and out along the path; only visible when the wind blows
+                    vAlpha = sin(3.14159 * s / SPAN) * smoothstep(0.6, 0.9, uWind.z) * 0.55;
+                }
+            `,
+            fragmentShader: /* glsl */ `
+                uniform vec3 uColor;
+                varying float vAlpha;
+                varying vec2 vDir;
+                void main() {
+                    vec2 c = gl_PointCoord - 0.5;
+                    c.y = -c.y;
+                    vec2 q = vec2(dot(c, vDir), dot(c, vec2(-vDir.y, vDir.x)));
+                    // A thin capsule, brighter at its head
+                    float d = length(vec2(max(abs(q.x) - 0.36, 0.0), q.y)) - 0.03;
+                    float a = (1.0 - smoothstep(-0.01, 0.01, d)) * smoothstep(-0.4, 0.3, q.x) * vAlpha;
+                    if (a < 0.01) discard;
+                    gl_FragColor = vec4(uColor, a);
+                    #include <colorspace_fragment>
+                }
+            `,
+            transparent: true,
+            depthWrite: false,
+            toneMapped: false,
+        })
+        this.points = new THREE.Points(geometry, material)
+        this.points.frustumCulled = false
+        this.points.renderOrder = 21
+        scene.add(this.points)
+    }
+}
+
+/* ------------------------------------------------------------------ */
 /* Snow: fully GPU-animated, zero CPU work per frame                   */
 /* ------------------------------------------------------------------ */
 
