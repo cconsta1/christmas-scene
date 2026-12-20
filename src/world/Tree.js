@@ -13,8 +13,9 @@ const TIERS = [
 ]
 const TOP = 4.35
 
-const BULB_COLORS = ['#ffb347', '#ff6b6b', '#ffd56b', '#ff8fc8', '#ffb347', '#8fe3ff', '#fff0c2']
-const BAUBLE_COLORS = ['#e84a5f', '#ffc145', '#3fb8af', '#ff8fab', '#fff1d0', '#7d6bff']
+// Small, fixed palettes cycled in order (never random) so the pattern reads cleanly
+const BULB_COLORS = ['#ffc24b', '#ff5a4f', '#fff1d0']
+const BAUBLE_COLORS = ['#e8414f', '#ffc24b', '#8f86ff']
 
 export default class Tree {
     constructor(scene) {
@@ -34,33 +35,34 @@ export default class Tree {
         addOutline(this.body, 1.6)
         this.group.add(this.body)
 
-        // Bulbs sit on the frill tips, baubles between them
+        // Clean rows: a bulb hangs from every other frill tip, and a bauble sits
+        // on the slope above each tip in between, so each tier is a zig-zag
         const bulbs = []
         const baubles = []
         TIERS.forEach((t, ti) => {
             for (let k = 0; k < t.scallops; k++) {
                 const a = (Math.PI / 2 - t.phase + Math.PI * 2 * k) / t.scallops
-                const r = t.radius * 1.07 + 0.02
-                bulbs.push({
-                    pos: new THREE.Vector3(Math.cos(a) * r, t.y - 0.22, Math.sin(a) * r),
-                    color: BULB_COLORS[(k + ti * 3) % BULB_COLORS.length],
-                    phase: random(),
-                })
                 if (k % 2 === 0) {
-                    const f = 0.28 + random() * 0.12
-                    const ba = a + Math.PI / t.scallops
-                    const br = t.radius * (1 - f) + 0.06
+                    const r = t.radius * 1.09 + 0.02
+                    bulbs.push({
+                        pos: new THREE.Vector3(Math.cos(a) * r, t.y - 0.24, Math.sin(a) * r),
+                        color: BULB_COLORS[bulbs.length % BULB_COLORS.length],
+                        phase: random(),
+                    })
+                } else if (ti < TIERS.length - 1) {
+                    const f = 0.24
+                    const br = t.radius * (1 - f) + 0.1
                     baubles.push({
-                        pos: new THREE.Vector3(Math.cos(ba) * br, t.y + f * t.height, Math.sin(ba) * br),
-                        color: BAUBLE_COLORS[Math.floor(random() * BAUBLE_COLORS.length)],
-                        scale: 0.11 + random() * 0.04,
+                        pos: new THREE.Vector3(Math.cos(a) * br, t.y + f * t.height, Math.sin(a) * br),
+                        color: BAUBLE_COLORS[baubles.length % BAUBLE_COLORS.length],
+                        scale: 0.17,
                     })
                 }
             }
         })
 
         this.bulbs = this.instanced(
-            new THREE.IcosahedronGeometry(0.075, 2),
+            new THREE.IcosahedronGeometry(0.1, 2),
             cozyMaterial({ bulb: true }),
             bulbs.map((b) => ({ ...b, scale: 1 }))
         )
@@ -76,7 +78,7 @@ export default class Tree {
 
         this.group.add(
             createHalos(
-                bulbs.map((b) => ({ position: b.pos, color: b.color, size: 0.42, phase: b.phase })),
+                bulbs.map((b) => ({ position: b.pos, color: b.color, size: 0.5, phase: b.phase })),
                 0.85
             )
         )

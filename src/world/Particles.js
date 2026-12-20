@@ -44,7 +44,7 @@ export function haloMaterial(intensity = 1) {
             void main() {
                 vec4 mv = modelViewMatrix * vec4(position, 1.0);
                 gl_Position = projectionMatrix * mv;
-                float tw = aPhase < 0.0 ? 1.0 : 0.55 + 0.45 * sin(uTime * (1.4 + aPhase * 2.2) + aPhase * 6.2831);
+                float tw = aPhase < 0.0 ? 1.0 : 0.75 + 0.25 * sin(uTime * (0.6 + aPhase * 0.5) + aPhase * 6.2831);
                 float d = (position.y - uFlashY) * 1.6;
                 tw += uFlash * exp(-d * d) * 2.5;
                 vAlpha = tw;

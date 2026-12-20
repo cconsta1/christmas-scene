@@ -46,8 +46,9 @@ float hash12(vec2 p) {
     return fract((p3.x + p3.y) * p3.z);
 }
 
+// Slow, calm breathing twinkle (shared formula with the halo sprites)
 float twinkle(float phase) {
-    return 0.55 + 0.45 * sin(uTime * (1.4 + phase * 2.2) + phase * 6.2831);
+    return 0.75 + 0.25 * sin(uTime * (0.6 + phase * 0.5) + phase * 6.2831);
 }
 
 float flashAt(float y) {
@@ -188,11 +189,11 @@ void main() {
     vec3 V = normalize(cameraPosition - vWorldPos);
 
     #ifdef USE_BULB
-        // Little glowing bulbs: emissive core that twinkles, brighter where facing us
+        // Cartoon bulbs: flat glowing colour with a crisp warm-white hot spot
         float tw = twinkle(vPhase) + flashAt(vLocalY) * 2.5;
-        float facing = pow(max(dot(n, V), 0.0), 1.5);
-        vec3 col = vTint * (0.6 + 1.6 * tw) * (0.65 + 0.6 * facing);
-        col += vec3(1.0, 0.95, 0.85) * pow(facing, 6.0) * tw * 0.8;
+        float facing = max(dot(n, V), 0.0);
+        vec3 col = vTint * (0.7 + 1.0 * tw);
+        col = mix(col, vec3(1.0, 0.97, 0.9) * (0.9 + 0.6 * tw), band(facing, 0.8) * 0.7);
     #else
         vec3 col = cozyShade(albedo, n, vWorldPos, V, uRim);
     #endif
