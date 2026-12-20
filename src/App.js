@@ -38,12 +38,13 @@ export default class App {
         const dpr = window.devicePixelRatio || 1
         this.renderer = new THREE.WebGLRenderer({
             canvas: this.canvas,
-            // On high-DPR screens MSAA costs a lot and buys little
+            // On high-DPR screens MSAA costs a lot and buys little: at 2x the ink
+            // outlines are already ~3 device pixels wide and read clean without it
             antialias: dpr < 2,
             powerPreference: 'high-performance',
         })
         this.renderer.toneMapping = THREE.NeutralToneMapping
-        this.renderer.toneMappingExposure = 1.05
+        this.renderer.toneMappingExposure = 1.12
         this.maxPixelRatio = Math.min(dpr, 2)
         this.pixelRatio = this.maxPixelRatio
         this.scene = new THREE.Scene()

@@ -21,8 +21,8 @@ A tiny floating snow-island with a twinkly tree, bouncy gifts, glowing lanterns 
 
 ## Features
 
-- **Toon shading from one shared shader.** Every solid object uses a single shader with soft two-step lighting, a sky-coloured ambient, a warm glow that falls off from the tree, and a moonlit rim. Each object's own look is switched on with `#define`s: snow glitter, gift ribbons, glowing bulbs, flat-shaded rocks.
-- **No shadow maps or post-processing.** Soft blob shadows and the lanterns' warm light pools are computed directly in the snow shader. Glows are additive point sprites, not a bloom pass.
+- **Toon shading from one shared shader.** Every solid object uses a single shader with a 4-band toon ramp, a stepped sky-coloured ambient, a warm glow from the tree stepped into two rings, and a thin crisp rim. Each object's own look is switched on with `#define`s: gift ribbons, glowing bulbs, flat-shaded rocks, and the snow (contact shadows, light pools, a footprint path).
+- **Ink outlines without post-processing.** Outlines use the inverted-hull trick, at a constant width in screen pixels. Contact shadows, the lanterns' warm light pools and the path are computed directly in the snow shader. Glows are tight additive point sprites, not a bloom pass.
 - **GPU particles.** Snowfall and floating fairy dust are animated entirely in the vertex shader. Click sparkles use a small pooled system that only does work while particles are alive.
 - **Springy animation.** Squash and stretch, hover puffs, and spins all run on small spring simulations.
 - **Procedural sound.** The Web Audio API synthesizes the music-box chimes, a generative lullaby, soft wind and a reverb, so there are no audio files. Audio fully suspends when muted.
@@ -44,6 +44,7 @@ src/
 ├── App.js              renderer, camera intro, controls, picking, frame loop
 ├── core/
 │   ├── materials.js    the shared toon shader + global uniforms
+│   ├── outline.js      inverted-hull ink outlines
 │   ├── Bouncy.js       spring-based squash & stretch
 │   ├── Sound.js        procedural Web Audio sound kit
 │   └── utils.js        seeded noise, island height, pine builder
