@@ -1,5 +1,5 @@
 {
-  "name": "cozy-christmas-scene",
+  "name": "corduroy",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -14,7 +14,7 @@
   "dependencies": {
     "three": "^0.166.1"
   },
-  "description": "A cozy, interactive 3D Christmas diorama built with Three.js and custom GLSL shaders.",
+  "description": "Corduroy: Christmas on a ski hill with a snow groomer, an air horn and dynamite. Three.js.",
   "license": "MIT",
   "engines": {
     "node": ">=20.19"

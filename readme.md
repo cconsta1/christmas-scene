@@ -1,94 +1,56 @@
-# A Cozy Little Christmas
+# Corduroy
 
-A tiny floating snow-island with a twinkly tree, bouncy gifts, glowing lanterns and a very polite snowman. Built with Three.js and hand-written GLSL. Everything is procedural, with no 3D models, textures or audio files, so the whole page loads in about **160 kB** (gzipped).
+Christmas on a ski hill, in the browser, built with Three.js. Three presents fell off in the night. You have a snow groomer, an air horn and far too much dynamite. Get them back to the tree.
 
-**[▶ Live demo](https://christmas-scene.vercel.app)**
+![Corduroy: a snowed-under red groomer below the word CORDUROY combed into a mountain, with a Christmas tree behind](docs/corduroy.png)
 
-![The floating snow island with its glowing Christmas tree, gifts, lanterns and snowman](docs/preview.png)
-
-## Things to try
-
-| Action | What happens |
+| Do this | And |
 | --- | --- |
-| **Drag** | Orbit around the island. After a few idle seconds it drifts back into a slow orbit |
-| **Scroll / pinch** | Zoom in and out |
-| **Tap a gift** | It hops, spins and lands in a puff of snow |
-| **Hover a small pine** | Its outline warms up and it does a little squash |
-| **Tap a small pine** | It shakes on a spring and flings its snow off in a soft flurry; the snow grows back over ~9 seconds |
-| **Tap the tree** | It wobbles, and a wave of light runs up through the bulbs |
-| **Tap the star** | A burst of golden sparkles and a soft ring pulsing out |
-| **Tap a lantern** | It flares up and hops |
-| **Tap the snowman** | A happy twirl, a wave and a curious head tilt (he also blinks and turns his head to follow you) |
-| **Speaker button** | Toggle the music-box lullaby and sound effects (the choice is remembered) |
+| On a touch screen, drag anywhere | The groomer goes the way you push, like a thumb stick |
+| With a mouse, hold on the hill | The groomer drives toward the pointer |
+| Arrow keys or WASD, Shift to go faster | Same, from the keyboard |
+| Honk button, H or Space | Lost presents jump and arrows point to them. Trees shed snow, snowmen turn round |
+| Yellow button or B | Drops the blade, or raises it. Down, it gathers snow. Too much and the groomer stalls, then backs up and leaves a heap |
+| Two-finger drag, right-drag, scroll | Look around and zoom |
+| Lift view | See the hill, and what you have combed into it, from above |
+| Fresh snow | Fills every track and crater, and puts everything back |
 
-## Features
+Things to try:
 
-- **One palette.** Every colour lives in [`src/core/palette.js`](src/core/palette.js). Shading is hue-shifted: lit snow is periwinkle-white and shadows get cooler and more saturated (never grey), against warm gold lantern pools and tree glow.
-- **Toon shading from one shared shader.** Every solid object uses a single shader with a 4-band hue-shifted light ramp, a warm glow from the tree stepped into two rings, and a thin crisp rim. Each object's own look is switched on with `#define`s: gift ribbons, glowing bulbs, flat-shaded rocks, and the snow (contact shadows, light pools, a footprint path).
-- **Ink outlines without post-processing.** Outlines use the inverted-hull trick, at a constant width in screen pixels, tinted a deep shade of each object's own hue (deep green on trees, deep violet on snow, deep red on gifts). Contact shadows, the lanterns' warm light pools and the path are computed directly in the snow shader. Glows are tight additive point sprites, not a bloom pass.
-- **Painterly sky.** A saturated purple gradient with a warm magenta glow on the horizon, a flat moon, hand-drawn sparkle stars, and two layers of flat toon clouds (plus thin wisps) that drift and parallax as you orbit.
-- **Wind and life.** One shared wind drives the pine sway (in the vertex shader, per-tree phase), the snow drift, a few wind-blown streaks and the snowman's scarf. Lanterns flicker slowly, their light pools breathe, and a faint sunburst turns behind the star.
-- **GPU particles.** Snowfall and floating fairy dust are animated entirely in the vertex shader. Click sparkles use a small pooled system that only does work while particles are alive.
-- **Springy animation.** Squash and stretch, hover puffs, and spins all run on small spring simulations.
-- **Procedural sound.** The Web Audio API synthesizes the music-box chimes, a generative lullaby, soft wind and a reverb, so there are no audio files. Audio fully suspends when muted.
-- **Fast on modest hardware.**
-  - Instanced bulbs, baubles and pines.
-  - Shaders are pre-compiled before the loader fades, so the first frames don't hitch.
-  - Pixel ratio is capped at 2 and steps down automatically if the frame rate drops. If even 1x is too slow, a low tier drops the far clouds, wisps, star rays and streaks and thins the snow (force it with `?quality=low`).
-  - Anti-aliasing (MSAA) is skipped on high-DPI screens.
-  - Fewer snowflakes on small screens.
-- **Accessible.** Respects `prefers-reduced-motion` (no fly-in intro, no auto-orbit, no sway, shake, bounce or drift: the scene holds still), and the sound button has proper labels and keyboard focus styles.
+- Push a crate of dynamite. A knock lights the fuse, a hard one shortens it, and one blast sets off the next.
+- Blow a present down from the cliffs instead of driving up for it.
+- Honk close to the cliffs. That starts an avalanche.
+- Hit a box of rockets.
+- Drive through the slalom gates. They come apart.
+- Fill the blade, then take the heap it leaves as a jump. Or put dynamite in it.
+- Drive off the back of the mountain.
 
-## Project structure
+Works on iPhone, iPad and computers. It needs WebGL 2. There is no music: every sound comes from what you do, and on iPhone and iPad it plays even with the silent switch on, so use Mute in the game.
 
-```
-src/
-├── index.html          page shell, loader and sound button
-├── main.js             entry point
-├── style.css
-├── App.js              renderer, camera intro, controls, picking, frame loop
-├── core/
-│   ├── palette.js      every colour in the scene, in one place
-│   ├── materials.js    the shared toon shader, wind + global uniforms
-│   ├── outline.js      inverted-hull ink outlines (tinted per object)
-│   ├── motion.js       prefers-reduced-motion flag
-│   ├── Bouncy.js       spring-based squash & stretch
-│   ├── Sound.js        procedural Web Audio sound kit
-│   └── utils.js        seeded noise, island height, pine builder
-└── world/
-    ├── Sky.js          gradient sky, sparkle stars, moon
-    ├── Clouds.js       flat toon cloud layers and wisps
-    ├── Island.js       snowy top, rock base, blob shadows, light pools
-    ├── Tree.js         scalloped tree, bulbs, baubles, star
-    ├── Gifts.js
-    ├── Snowman.js
-    ├── Forest.js       interactive pines, bushes and stones
-    ├── Decor.js        lanterns
-    └── Particles.js    snow, streaks, motes, bursts, halos, star rays
-```
+## Run it
 
-## Getting started
-
-Requires **Node.js 20.19+** (Vite 8).
+Needs Node.js 20.19 or newer.
 
 ```bash
 npm install
-npm run dev       # start the dev server
-npm run build     # production build in dist/
-npm run preview   # serve the production build locally
+npm run dev
+npm run build     # static site in dist/
 ```
 
-The site is a static build, so `dist/` can be deployed to any static host. The live demo runs on Vercel (build command `npm run build`, output directory `dist`).
+## How it works
 
-## Tweaking the mood
+- **Snow** ([`GroomMap.js`](src/GroomMap.js), [`snow.js`](src/snow.js)): a texture (4096² on computers, 3072² on tablets, 2048² on phones) records how far the snow is pressed down and how far each point was from the middle of the comb. The shader draws the ridges from that distance, so they stay sharp at any zoom.
+- **Groomer** ([`Groomer.js`](src/Groomer.js)): a small hand-written vehicle model with sideways slip, suspension springs and flight.
+- **Blade** ([`Blade.js`](src/Blade.js)): what it holds slows the machine. A heap it leaves is part of the hill: the terrain function and the snow shader use the same shape.
+- **Crates and presents** ([`Boxes.js`](src/Boxes.js)): small rigid bodies, solved at their eight corners. Everything else loose is a sphere, so there is no physics engine to download. Craters change the terrain height itself, so you can drive into them.
+- **Christmas** ([`Christmas.js`](src/Christmas.js)): the tree, its lights and the fireworks.
+- **Models** ([`art/models.py`](art/models.py)): built by script in Blender. Rebuild with `blender -b --factory-startup -P art/models.py`.
+- **Slalom gates and ski lift** ([`Props.js`](src/Props.js)): two poles and a panel, each its own body once hit. The lift runs on one loop of rope.
+- **Frame rate** ([`Stage.js`](src/Stage.js)): resolution steps down before frame rate does. Add `?fps` to the address to see both.
+- **Type**: [Anybody](https://github.com/Etcetera-Type-Co/Anybody), trimmed to the characters used, under the [SIL Open Font License](static/fonts/OFL.txt).
+- **Reduced motion**: with `prefers-reduced-motion`, the lift and falling snow stay still, and explosions do not shake, flash or flip the groomer.
 
-Every colour is in [`src/core/palette.js`](src/core/palette.js): the snow light ramp (`light`), warm glow and pools (`warm`), sky, clouds, and the per-object outline inks (`ink`). If you change the sky's base colour, keep `--bg` in `src/style.css` in sync.
-
-Other knobs live at the top of [`src/core/materials.js`](src/core/materials.js): `uGlowStrength` (the warm glow from the tree), `uWind` (wind direction and strength) and `uFogRange`.
-
-## Browser support
-
-Any browser with WebGL 2: current Chrome, Edge, Firefox and Safari (desktop and mobile).
+The first concept frame is in [`docs/directions`](docs/directions).
 
 ## License
 
