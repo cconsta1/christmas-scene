@@ -1,9 +1,11 @@
 import * as THREE from 'three'
 import { HALF, MAX_HEAPS } from './terrain.js'
 import { U_OFFSET } from './GroomMap.js'
+import { air } from './Day.js'
 
 export const SNOW = new THREE.Color(0.9, 0.9, 0.89)
 const RIDGE = 0.3 // metres between ridges
+export const MAX_LIGHTS = 11
 
 /** Standard lit snow, plus everything the groom map knows about it */
 export function snowMaterial(groom) {
@@ -15,6 +17,10 @@ export function snowMaterial(groom) {
         uHeaps: { value: Array.from({ length: MAX_HEAPS }, () => new THREE.Vector4()) },
         uHeapShape: { value: Array.from({ length: MAX_HEAPS }, () => new THREE.Vector4(1, 0, 1, 1)) },
         uSun: { value: new THREE.Vector3() },
+        uLights: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, 0, 1, 0)) }, // x, z, reach, strength
+        uHead: { value: new THREE.Vector4(0, 0, 0, -1) }, // where the headlamps are, and which way they look
+        uHeadOn: { value: 0 },
+        ...air,
     }
     const material = new THREE.MeshStandardMaterial({ color: SNOW, roughness: 0.82, envMapIntensity: 0.35 })
     material.onBeforeCompile = (shader) => {
@@ -27,10 +33,14 @@ export function snowMaterial(groom) {
             varying vec3 vGround;
             varying float vRock;
             varying vec2 vHeap;
+            varying vec4 vLamp; // warm pools, headlamps, cloud shadow, distance to the lamps
+            uniform float uTime;
+            uniform float uNight;
+            uniform vec4 uHead;
             vec4 groomAt(vec2 xz) { return texture2D(uGroom, xz / ${(HALF * 2).toFixed(1)} + 0.5) * vec4(1.0 - uFresh, 1.0, 1.0, 1.0); }
         `
         shader.vertexShader = shader.vertexShader
-            .replace('#include <common>', `#include <common>\n${common}\nuniform int uHeapCount;\nuniform vec4 uHeaps[${MAX_HEAPS}];\nuniform vec4 uHeapShape[${MAX_HEAPS}];`)
+            .replace('#include <common>', `#include <common>\n${common}\nuniform int uHeapCount;\nuniform vec4 uHeaps[${MAX_HEAPS}];\nuniform vec4 uHeapShape[${MAX_HEAPS}];\nuniform vec4 uLights[${MAX_LIGHTS}];\nuniform float uHeadOn;`)
             .replace(
                 '#include <begin_vertex>',
                 /* glsl */ `
@@ -52,6 +62,19 @@ export function snowMaterial(groom) {
                     vHeap -= 4.0 * h * left * (along / s.w * s.xy + across / s.z * vec2(-s.y, s.x));
                 }
                 vGround = position;
+                vLamp = vec4(0.0);
+                for (int i = 0; i < ${MAX_LIGHTS}; i++) {
+                    vec2 to = (position.xz - uLights[i].xy) / uLights[i].z;
+                    float near = max(0.0, 1.0 - dot(to, to));
+                    vLamp.x += uLights[i].w * near * near;
+                }
+                vec2 ahead = position.xz - uHead.xy;
+                float reach = dot(ahead, uHead.zw);
+                float off = abs(dot(ahead, vec2(-uHead.w, uHead.z))) / (1.6 + max(reach, 0.0) * 0.42);
+                vLamp.y = uHeadOn * smoothstep(1.0, 0.35, off) * smoothstep(0.0, 4.0, reach) * exp(-max(reach, 0.0) * 0.065);
+                // Clouds going over, seen only as their shadows
+                vec2 sky = position.xz * 0.021 + vec2(uTime * 0.045, uTime * 0.02);
+                vLamp.z = smoothstep(0.15, 0.95, sin(sky.x + 1.3 * sin(sky.y * 1.7)) * sin(sky.y * 1.3 + 1.1 * sin(sky.x * 0.8)));
                 vRock = (1.0 - smoothstep(0.66, 0.8, normal.y)) * smoothstep(58.0, 66.0, max(abs(position.x), -position.z - 4.0));`
             )
         shader.fragmentShader = shader.fragmentShader
@@ -77,7 +100,8 @@ export function snowMaterial(groom) {
                     return vec3(hash(best + 3.3), hash(best + 8.1), hash(best + 14.9));
                 }
                 float gCombed;
-                float gPress;`
+                float gPress;
+                vec2 gSlope;`
             )
             .replace(
                 '#include <normal_fragment_maps>',
@@ -114,6 +138,7 @@ export function snowMaterial(groom) {
                     slope += loose * 0.02 * vec2(vnoise(q + vec2(0.12, 0.0)) + 0.4 * vnoise((q + vec2(0.12, 0.0)) * 3.1) - n0, vnoise(q + vec2(0.0, 0.12)) + 0.4 * vnoise((q + vec2(0.0, 0.12)) * 3.1) - n0) / 0.12;
                     }
 
+                    gSlope = slope;
                     vec3 world = inverseTransformDirection(normal, viewMatrix);
                     // Rock breaks into facets
                     float bare = smoothstep(0.1, 0.6, vRock) * (1.0 - 0.8 * gCombed);
@@ -142,12 +167,25 @@ export function snowMaterial(groom) {
                     }
                     if (c.a > 0.01) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.05, 0.06), c.a * (1.0 - uFresh) * smoothstep(0.15, 0.75, c.a + 0.45 * vnoise(vGround.xz * 1.7) - 0.2) * 0.85);
                     diffuseColor.rgb *= mix(vec3(1.0), vec3(0.78, 0.87, 0.97), smoothstep(0.2, 0.55, c.r));
+                    // Loose snow running over the surface in the wind
+                    vec2 run = vGround.xz * vec2(0.16, 0.95) + vec2(-uTime * 1.5, 0.35 * sin(vGround.x * 0.2 + uTime * 0.4));
+                    float drift = smoothstep(0.62, 0.95, vnoise(run) * 0.7 + 0.3 * vnoise(run * 2.7)) * smoothstep(0.35, 0.7, vnoise(vGround.xz * 0.05 + uTime * 0.12));
+                    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), drift * 0.4 * (1.0 - smoothstep(0.1, 0.4, length(fwidth(vGround.xz)))));
                 }`
+            )
+            .replace(
+                '#include <lights_fragment_end>',
+                /* glsl */ `#include <lights_fragment_end>
+                reflectedLight.directDiffuse *= 1.0 - 0.62 * vLamp.z;`
             )
             .replace(
                 '#include <opaque_fragment>',
                 /* glsl */ `
                 {
+                    // Lamps on the snow. The ridges catch them from the side.
+                    float comb = clamp(1.0 + 0.9 * (gSlope.x + gSlope.y), 0.35, 1.7);
+                    float face = clamp(1.0 + 1.3 * dot(gSlope, uHead.zw), 0.3, 1.9);
+                    outgoingLight += diffuseColor.rgb * (vec3(1.0, 0.42, 0.1) * vLamp.x * comb + vec3(1.0, 0.8, 0.5) * vLamp.y * face);
                     // Individual crystals catching the sun, only where it actually shines
                     float close = 1.0 - smoothstep(0.03, 0.12, length(fwidth(vGround.xz)));
                     if (close > 0.01) {

@@ -3,8 +3,6 @@
     --ink: #0c2239;
     --ink-soft: #42566d;
     --red: #c4170c;
-    --yellow: #f7b90d;
-    --strip: 46px;
     --edge: 22px;
     --ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -111,12 +109,12 @@ button {
     text-wrap: balance;
 }
 
-.card p span {
-    color: var(--ink-soft);
-}
-
-.card b {
-    font-weight: inherit;
+.card #keys {
+    margin-top: 0.4em;
+    font-size: 1rem;
+    line-height: 1.4;
+    letter-spacing: -0.005em;
+    text-wrap: pretty;
 }
 
 .card button {
@@ -149,128 +147,6 @@ button {
     }
 }
 
-/* While playing: one thin strip, the colour of the snow, level with the status bar on a phone */
-#strip {
-    position: fixed;
-    inset: 0 0 auto;
-    display: flex;
-    align-items: center;
-    height: calc(var(--strip) + env(safe-area-inset-top));
-    padding: env(safe-area-inset-top) max(var(--edge) - 10px, env(safe-area-inset-right) - 10px) 0 max(var(--edge), env(safe-area-inset-left));
-    background: var(--snow);
-    white-space: nowrap;
-    transform: translateY(-100%);
-    transition: transform 0.9s var(--ease);
-}
-
-.is-playing #strip {
-    transform: none;
-}
-
-#strip p {
-    flex: 1;
-}
-
-#strip button {
-    height: 44px;
-    padding: 0 10px;
-    color: var(--ink-soft);
-    transition: color 0.2s;
-}
-
-#strip button[aria-pressed='true'],
-#strip button:active {
-    color: var(--red);
-}
-
-@media (hover: hover) {
-    #strip button:hover {
-        color: var(--ink);
-    }
-}
-
-#pad {
-    position: fixed;
-    right: max(var(--edge), env(safe-area-inset-right));
-    bottom: max(var(--edge), env(safe-area-inset-bottom));
-    display: grid;
-    justify-items: center;
-    gap: 18px;
-    pointer-events: none;
-}
-
-#pad[hidden] {
-    display: none;
-}
-
-#pad button {
-    position: relative;
-    pointer-events: auto;
-}
-
-/* The colour of the blade. It fills with snow as the blade does. */
-#blade {
-    width: 76px;
-    height: 76px;
-    border-radius: 50%;
-    background: linear-gradient(to top, #fff calc(var(--load, 0) * 100%), var(--yellow) 0);
-    font-size: 0.9375rem;
-    font-weight: 640;
-    line-height: 1.1;
-    letter-spacing: -0.01em;
-    touch-action: none;
-    transition: transform 0.35s var(--ease);
-}
-
-#blade:active {
-    transform: scale(0.9);
-    transition-duration: 0.06s;
-}
-
-#blade span {
-    display: block;
-    width: min-content;
-    margin: auto;
-}
-
-#blade::before {
-    content: '';
-    position: absolute;
-    inset: -8px -16px;
-    border-radius: 50%;
-}
-
-#honk {
-    width: 92px;
-    height: 92px;
-    border-radius: 50%;
-    background: var(--red);
-    color: #fff;
-    font-size: 1.1875rem;
-    font-weight: 640;
-    letter-spacing: -0.01em;
-    touch-action: none;
-    transition: transform 0.35s var(--ease);
-}
-
-/* Room for a thumb that is not looking */
-#honk::before {
-    content: '';
-    position: absolute;
-    inset: -16px;
-    border-radius: 50%;
-}
-
-#blade:focus-visible,
-#honk:focus-visible {
-    border-radius: 50%;
-}
-
-#honk[aria-pressed='true'] {
-    transform: scale(0.9);
-    transition-duration: 0.06s;
-}
-
 /* Where the thumb went down, and where it is now */
 #stick {
     position: fixed;
@@ -293,16 +169,13 @@ button {
     background: rgb(12 34 57 / 0.72);
 }
 
-/* Where a lost present is, for a moment after the horn */
-#marks i {
-    position: fixed;
-    left: -13px;
-    top: -13px;
-    width: 26px;
-    height: 26px;
-    background: var(--red);
-    clip-path: polygon(100% 50%, 12% 100%, 32% 50%, 12% 0);
-    pointer-events: none;
+/* White at night */
+.is-night #stick {
+    border-color: rgb(255 255 255 / 0.5);
+}
+
+.is-night #stick i {
+    background: rgb(255 255 255 / 0.8);
 }
 
 .failed {
@@ -317,7 +190,6 @@ button {
 
 @media (min-width: 900px) and (min-height: 600px) {
     :root {
-        --strip: 52px;
         --edge: 32px;
     }
 }
@@ -325,7 +197,6 @@ button {
 /* A phone on its side has no height to spare */
 @media (max-height: 480px) {
     :root {
-        --strip: 38px;
         --edge: 16px;
     }
     .card {
@@ -336,21 +207,6 @@ button {
     }
     .card button {
         font-size: 3.75rem;
-    }
-    #strip button {
-        height: 38px;
-    }
-    #honk {
-        width: 80px;
-        height: 80px;
-    }
-    #blade {
-        width: 68px;
-        height: 68px;
-        font-size: 0.875rem;
-    }
-    #pad {
-        gap: 14px;
     }
 }
 

@@ -12,6 +12,7 @@
     "vite": "^8.4.1"
   },
   "dependencies": {
+    "@dimforge/rapier3d": "^0.14.0",
     "three": "^0.166.1"
   },
   "description": "Corduroy: Christmas on a ski hill with a snow groomer, an air horn and dynamite. Three.js.",

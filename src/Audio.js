@@ -2,8 +2,9 @@
 export default class Audio {
     constructor() {
         this.ctx = null
-        this.enabled = localStorage.getItem('sound') !== 'off'
-        // On iPhone and iPad: play like a video does, even with the silent switch on. The game has its own mute.
+        // Muted with a key, so only remembered where there is one to undo it
+        this.enabled = matchMedia('(pointer: coarse)').matches || localStorage.getItem('sound') !== 'off'
+        // On iPhone and iPad: play like a video does, even with the silent switch on.
         if (navigator.audioSession) navigator.audioSession.type = 'playback'
         const unlock = () => this.unlock()
         window.addEventListener('pointerup', unlock)
@@ -49,18 +50,11 @@ export default class Audio {
 
     build() {}
 
-    bindToggle(button) {
-        const show = () => {
-            button.textContent = this.enabled ? 'Mute' : 'Unmute'
-        }
-        show()
-        button.addEventListener('click', () => {
-            this.enabled = !this.enabled
-            localStorage.setItem('sound', this.enabled ? 'on' : 'off')
-            if (this.enabled) this.unlock()
-            else this.ctx?.suspend()
-            show()
-        })
+    toggle() {
+        this.enabled = !this.enabled
+        localStorage.setItem('sound', this.enabled ? 'on' : 'off')
+        if (this.enabled) this.unlock()
+        else this.ctx?.suspend()
     }
 
     /** One filtered burst of noise: thuds, snow, clicks */

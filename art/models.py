@@ -254,7 +254,7 @@ def pine(name, seed, height, rings, detail, spread=.27):
             L=rad*rnd.uniform(.82,1.14)
             paw(Vector((0,0,z+rnd.uniform(-.1,.1))),off+k*2*math.pi/n+rnd.uniform(-.16,.16),L,L*rnd.uniform(.38,.5)*(1+.25*t),rnd.uniform(.5,.75)*(1-.25*t))
     # crown
-    res=bmesh.ops.create_cone(bm,cap_ends=True,segments=7,radius1=.17,radius2=.02,depth=height*.12,matrix=Matrix.Translation((0,0,height*1.0)))
+    res=bmesh.ops.create_cone(bm,cap_ends=True,segments=7,radius1=.2,radius2=.02,depth=height*.2,matrix=Matrix.Translation((0,0,height*.965)))
     for v in res['verts']:
         for l in v.link_loops: l[col]=(1,1,1,1)
     res=bmesh.ops.create_cone(bm,cap_ends=False,segments=8,radius1=height*.028+.05,radius2=.05,depth=height*.9,matrix=Matrix.Translation((0,0,height*.44)))
@@ -381,6 +381,31 @@ def bauble():
     P = [ball('b', 'Wrap', 1, 4, 0), cyl('cap', .24, .2, (0,0,1.03), 'Ribbon', bevel=.03, seg=16)]
     return join(P, 'Bauble')
 
+# ---------------------------------------------------------------- life on the hill
+def lantern():
+    """Stands on the snow, 1.5 m, origin in the middle."""
+    P = [box('foot', (.86,.86,.16), (0,0,-.67), 'Dark', .04), box('glow', (.5,.5,.86), (0,0,-.12), 'Lamp', .1),
+         box('eave', (.96,.96,.12), (0,0,.4), 'Dark', .04), cyl('roof', .6, .36, (0,0,.62), 'Body', bevel=.02, seg=4, r2=.16)]
+    P[-1].rotation_euler = (0, 0, math.pi/4)
+    P.append(box('cap', (.34,.34,.12), (0,0,.82), 'Snow', .05))
+    for sx in (-1,1):
+        for sy in (-1,1): P.append(box('post', (.1,.1,1.0), (sx*.34, sy*.34, -.13), 'Dark', .02))
+    return join(P, 'Lantern')
+
+def snow_gun():
+    """A fan gun on a trestle. The barrel looks up along +Y."""
+    P = [box('skid', (.3,3.0,.24), (x,0,.12), 'Dark', .06) for x in (-1.1,1.1)]
+    P += [box('deck', (2.5,1.6,.2), (0,0,.34), 'Dark', .05), box('box', (1.1,.9,.9), (0,-.55,.86), 'Yellow', .06), cyl('post', .2, 1.5, (0,.1,1.1), 'Metal', bevel=.02)]
+    b = [cyl('barrel', .95, 2.0, (0,0,0), 'Body', 'Y', .06, seg=36, r2=.82), cyl('lip', 1.02, .18, (0,.98,0), 'Yellow', 'Y', .04, seg=36), cyl('in', .86, .05, (0,1.07,0), 'Dark', 'Y', 0, seg=36)]
+    for q in b: q.location = Matrix.Rotation(.42,4,'X') @ Vector(q.location) + Vector((0,.15,2.35)); q.rotation_euler = (math.pi/2+.42,0,0)
+    return join(P+b, 'SnowGun')
+
+def fan():
+    P = [cyl('hub', .16, .14, (0,0,0), 'Metal', 'Y', .02, seg=16)]
+    for i in range(5):
+        a = i*2*math.pi/5; P.append(box('blade', (.2,.04,.62), (math.sin(a)*.44, 0, math.cos(a)*.44), 'Metal', .01, rot=(0,a,.5)))
+    return join(P, 'Fan')
+
 def clear():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
@@ -397,3 +422,4 @@ if __name__=='__main__':
     export('pines')
     clear(); chair(); pylon(); terminal(); hut(); ball('Ball','Snow',9); snowman_head(); export('props')
     clear(); crate(); present(); rockets(); star(); bauble(); export('festive')
+    clear(); lantern(); snow_gun(); fan(); export('life')

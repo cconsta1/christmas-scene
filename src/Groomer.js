@@ -231,6 +231,14 @@ export default class Groomer {
         return f
     }
 
+    /** Called again after something solid has pushed it back */
+    sync() {
+        this.root.position.copy(this.position)
+        this.root.quaternion.premultiply(q.setFromAxisAngle(UP, this.heading - this.faced))
+        this.quaternion.copy(this.root.quaternion)
+        this.root.updateMatrixWorld()
+    }
+
     settle(dt, fx, fz) {
         const { position: p, velocity } = this
         const L = 1.9
@@ -277,6 +285,7 @@ export default class Groomer {
         this.quaternion.slerp(q, 1 - Math.exp(-(this.grounded ? 13 : 3) * dt))
         this.root.position.copy(p)
         this.root.quaternion.copy(this.quaternion)
+        this.faced = this.heading
     }
 
     animate(dt, accel, throttle) {

@@ -13,8 +13,9 @@ const AHEAD = 4.6 // from the middle of the machine to the snow in front of the 
  * up, backs off and leaves a heap that is part of the hill from then on.
  */
 export default class Blade {
-    constructor(scene, groomer, uniforms) {
+    constructor(scene, groomer, uniforms, physics) {
         this.groomer = groomer
+        this.physics = physics
         this.uniforms = uniforms
         this.down = false
         this.load = 0
@@ -63,7 +64,7 @@ export default class Blade {
         return input
     }
 
-    update(dt, input, { spray, audio, say }) {
+    update(dt, input, { spray, audio }) {
         const { groomer } = this
         const { position: p, speed } = groomer
         const fx = groomer.forwardX
@@ -80,10 +81,7 @@ export default class Blade {
                 heap.h = Math.min(heap.h, heap.want)
                 this.load += taken / TALL
             }
-            if (this.load >= 1) {
-                this.load = 1
-                say('Too much snow')
-            }
+            this.load = Math.min(1, this.load)
         }
 
         // In the air there is nothing to hold it
@@ -98,7 +96,6 @@ export default class Blade {
             this.stuck = 0
             this.backing = 4.5
             this.patience = 2.5
-            say('Backing up')
         }
         if (speed < -0.3 && input.throttle <= 0 && this.load > 0) this.drop(audio)
         if (this.backing > 0) {
@@ -122,7 +119,12 @@ export default class Blade {
         for (let i = heaps.length - 1; i >= 0; i--) {
             const heap = heaps[i]
             heap.h = damp(heap.h, heap.want, 9, dt)
-            if (heap.want < 0.05) heaps.splice(i, 1)
+            const over = heap.want < 0.05
+            if (over) heaps.splice(i, 1)
+            // What rolls and slides has to know about it too
+            if (!over && Math.abs(heap.h - (heap.laid ?? 0)) < 0.12) continue
+            heap.laid = heap.h
+            this.physics.reshape(heap.x, heap.z, 4.2)
         }
         this.sync()
     }

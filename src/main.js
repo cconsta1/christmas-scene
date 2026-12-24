@@ -2,32 +2,35 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import Stage from './Stage.js'
 import { clamp, damp, lerp, smoothstep, reducedMotion } from './motion.js'
-import { height, groundTiles, rangeGeometry, normalAt, craters, heaps, MAX_CRATERS } from './terrain.js'
+import { height, groundTiles, rangeGeometry, craters, heaps, MAX_CRATERS } from './terrain.js'
 import GroomMap from './GroomMap.js'
 import { snowMaterial, rangeMaterial } from './snow.js'
+import Day, { air } from './Day.js'
+import Physics, { block } from './Physics.js'
 import Groomer from './Groomer.js'
 import Blade from './Blade.js'
-import { Forest, Gates, Balls, Lift } from './Props.js'
-import Boxes from './Boxes.js'
-import { ChristmasTree, Fireworks, TREE } from './Christmas.js'
+import Things from './Things.js'
+import { Forest, Lift } from './Props.js'
+import { ChristmasTree, TREE } from './Christmas.js'
+import { Confetti, Fireworks, Shock } from './Party.js'
+import { Fire, Halos, Plume } from './shaders.js'
 import { Spray, Flakes } from './Spray.js'
 import HillAudio from './HillAudio.js'
 
 const SUN = new THREE.Vector3(-0.8, 0.44, -0.42).normalize()
-const HORIZON = new THREE.Color(0xfff0d6)
-const FIRE = new THREE.Color(0xff8a00)
-const RED = new THREE.Color(0xe01b0e)
-const HAZE = new THREE.Color(0xb4d3e8)
+const FLAME = new THREE.Color(0xff8a00)
+const LAMPLIGHT = new THREE.Color(1, 0.5, 0.14)
 
 const load = (url) => new GLTFLoader().loadAsync(url).then((g) => g.scene)
 
 async function main() {
     const canvas = document.querySelector('canvas')
-    const [machine, pines, props, festive] = await Promise.all([
+    const [machine, pines, props, festive, life] = await Promise.all([
         load('/models/groomer.glb'),
         load('/models/pines.glb'),
         load('/models/props.glb'),
         load('/models/festive.glb'),
+        load('/models/life.glb'),
         document.fonts.load('900 80px "Anybody Title"', 'CORDUY'),
     ])
 
@@ -39,50 +42,21 @@ async function main() {
 
     /* Light and air ------------------------------------------------------ */
 
-    scene.fog = new THREE.Fog(HAZE, 90, 760)
-    const sky = new THREE.Mesh(
-        new THREE.SphereGeometry(600, 32, 24),
-        new THREE.ShaderMaterial({
-            side: THREE.BackSide,
-            depthWrite: false,
-            uniforms: { uSun: { value: SUN }, uHorizon: { value: HORIZON }, uHaze: { value: HAZE } },
-            vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-            fragmentShader: /* glsl */ `
-                uniform vec3 uSun, uHorizon, uHaze;
-                varying vec3 vDir;
-                void main() {
-                    vec3 d = normalize(vDir);
-                    float h = d.y;
-                    vec3 zenith = vec3(0.07, 0.3, 0.6);
-                    vec3 c = mix(uHaze, zenith, smoothstep(-0.04, 0.55, h));
-                    float toward = max(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(uSun.x, 0.0, uSun.z))), 0.0);
-                    c = mix(c, uHorizon, exp(-abs(h) * 9.0) * (0.6 + 0.4 * toward));
-                    float s = max(dot(d, uSun), 0.0);
-                    c += vec3(1.0, 0.72, 0.42) * (0.35 * pow(s, 24.0) + 6.0 * smoothstep(0.9994, 0.9998, s));
-                    gl_FragColor = vec4(c, 1.0);
-                    #include <tonemapping_fragment>
-                    #include <colorspace_fragment>
-                }`,
-        })
-    )
-    sky.frustumCulled = false
-    scene.add(sky)
-
-    // Reflections come from the same sky the scene is lit by
-    const pmrem = new THREE.PMREMGenerator(renderer)
-    const envScene = new THREE.Scene()
-    envScene.add(sky.clone(), new THREE.Mesh(new THREE.CircleGeometry(500, 24).rotateX(-Math.PI / 2).translate(0, -6, 0), new THREE.MeshBasicMaterial({ color: 0xa9c6de })))
-    scene.environment = pmrem.fromScene(envScene, 0, 1, 700).texture
-    scene.environmentIntensity = 0.75
-
-    const sun = new THREE.DirectionalLight(0xffd09a, 4.5)
+    const sun = new THREE.DirectionalLight()
     sun.castShadow = true
     sun.shadow.mapSize.setScalar(touch || mobile ? 2048 : 4096)
     sun.shadow.bias = -0.0004
     sun.shadow.normalBias = 0.06
     sun.shadow.radius = 2.5
-    scene.add(sun, sun.target)
-    scene.add(new THREE.HemisphereLight(0x9cc6f2, 0xd8dde6, 0.72))
+    const hemisphere = new THREE.HemisphereLight()
+    scene.add(sun, sun.target, hemisphere)
+    const day = new Day(scene, { sun, hemisphere, direction: SUN })
+
+    // Reflections come from the same sky the scene is lit by
+    const pmrem = new THREE.PMREMGenerator(renderer)
+    const envScene = new THREE.Scene()
+    envScene.add(day.sky.clone(), new THREE.Mesh(new THREE.CircleGeometry(500, 24).rotateX(-Math.PI / 2).translate(0, -6, 0), new THREE.MeshBasicMaterial({ color: 0xc99bb4 })))
+    scene.environment = pmrem.fromScene(envScene, 0, 1, 700).texture
 
     /* The hill ----------------------------------------------------------- */
 
@@ -110,12 +84,10 @@ async function main() {
     range.frustumCulled = false
     scene.add(range)
 
-    const shade = (o) => {
+    const physics = new Physics(touch ? 300 : 400)
+    for (const model of [machine, props, festive, life]) model.traverse((o) => {
         if (o.isMesh) o.castShadow = o.receiveShadow = true
-    }
-    machine.traverse(shade)
-    props.traverse(shade)
-    festive.traverse(shade)
+    })
 
     const hut = props.getObjectByName('Hut')
     hut.position.set(9, height(9, -58) - 0.1, -58)
@@ -123,21 +95,63 @@ async function main() {
     hut.scale.setScalar(1.35)
     scene.add(hut)
 
-    const forest = new Forest(scene, pines, touch)
-    const gates = new Gates(scene)
+    // The snow gun. Knock it and it fills the hill again.
+    const gun = life.getObjectByName('SnowGun')
+    const fan = life.getObjectByName('Fan')
+    gun.position.set(38, height(38, 27) - 0.1, 27)
+    gun.rotation.y = 0.9
+    gun.scale.setScalar(1.5)
+    fan.position.set(0, 2.35 + 1.13 * Math.sin(0.42), -0.15 - 1.13 * Math.cos(0.42))
+    fan.rotation.order = 'XYZ'
+    fan.rotation.x = 0.42
+    gun.add(fan)
+    scene.add(gun)
+    scene.updateMatrixWorld(true)
+
+    const forest = new Forest(scene, pines, touch, physics)
+    forest.plant()
     const tree = new ChristmasTree(scene, festive, forest)
-    const balls = new Balls(scene, props, festive, tree.baubles)
-    const boxes = new Boxes(scene, festive)
-    const fireworks = new Fireworks(scene)
+    const things = new Things(scene, physics, { festive, props, life, baubles: tree.baubles, small: touch })
+    const fireworks = new Fireworks(scene, touch ? 3000 : 6000)
+    const confetti = new Confetti(scene, SUN, touch ? 2200 : 5000)
+    const shock = new Shock(scene)
+    const fire = new Fire(scene)
     const lift = new Lift(scene, props)
     const spray = new Spray(scene)
     const flakes = new Flakes(scene, touch || mobile ? 700 : 1500)
-    const solids = [...lift.solids, { x: 9, z: -58, r: 4.6 }, { x: TREE.x, z: TREE.z, r: 2.4 }]
+
+    const hutSolid = { x: 9, z: -58, w: 3.6, d: 2.95, yaw: hut.rotation.y, top: 6 }
+    const gunSolid = { x: 38, z: 27, w: 1.9, d: 2.2, yaw: gun.rotation.y, top: 5, gun: true }
+    const solids = [...lift.solids, hutSolid, gunSolid]
+    for (const o of solids) {
+        if (o.r) physics.post(o.x, o.z, o.r, 10)
+        else physics.wall(o.x, height(o.x, o.z) + o.top / 2, o.z, [o.w, o.top / 2, o.d], o.yaw)
+    }
+
+    // Lamps: pools of light on the snow, and a halo round each
+    const windows = [-1.45, 1.45].map((x) => hut.localToWorld(new THREE.Vector3(x, 1.75, 2.35)))
+    const halos = new Halos(scene, [
+        ...things.lanterns.map((t) => ({ p: t.p, t, size: 4, color: LAMPLIGHT, day: 0.05, night: 0.5 })),
+        ...windows.map((p) => ({ p, size: 4.6, color: LAMPLIGHT, day: 0.04, night: 0.45 })),
+        { p: tree.tip, size: 6, color: LAMPLIGHT, day: 0.08, night: 0.6 },
+    ])
+    const pools = snowUniforms.uLights.value
+    const out = hut.localToWorld(new THREE.Vector3(0, 0, 4.6))
+    pools[8].set(out.x, out.z, 11, 0)
+    pools[9].set(TREE.x, TREE.z, 15, 0)
+    const lampMaterials = new Set()
+    for (const model of [machine, props, life]) model.traverse((o) => o.material?.name === 'Lamp' && lampMaterials.add(o.material))
+    for (const mesh of things.kinds.lantern.meshes) if (mesh.material.name === 'Lamp') lampMaterials.add(mesh.material)
+    for (const material of lampMaterials) material.emissive.setRGB(1, 0.55, 0.18)
+
+    const smoke = new Plume(scene, { from: hut.localToWorld(new THREE.Vector3(1.5, 5.6, -0.7)), along: new THREE.Vector3(0.5, 1.5, 0.1), count: 26, life: 7, spread: 2.2, size: 0.9, grow: 4.5, color: 0xffffff, alpha: 0.42 })
+    const mouth = gun.localToWorld(new THREE.Vector3(0, 3.0, -1.4))
+    const jet = new Plume(scene, { from: mouth, along: new THREE.Vector3(0, 0.42, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), gun.rotation.y).multiplyScalar(9), count: touch ? 60 : 110, life: 2.6, spread: 7, size: 0.7, grow: 4.2, color: 0xffffff, alpha: 0.3, fall: 1.5 })
 
     const parked = () => (stage.portrait ? { x: 5, z: 41, heading: 0.9 } : { x: 14, z: 37, heading: 1.05 })
     const groomer = new Groomer(scene, machine, parked())
     const audio = new HillAudio()
-    const blade = new Blade(scene, groomer, snowUniforms)
+    const blade = new Blade(scene, groomer, snowUniforms, physics)
 
     const title = () => {
         const wide = !stage.portrait
@@ -161,7 +175,7 @@ async function main() {
         const x = groomer.position.x
         if (slideRest > 0) return
         slideRest = 9
-        balls.avalanche(Math.sign(x), z)
+        things.avalanche(Math.sign(x), z)
         audio.rumble()
         shake = Math.max(shake, 0.5)
     }
@@ -172,33 +186,37 @@ async function main() {
         craters[index] = hole
         groom.crater(index, hole)
         spray.explosion(x, height(x, z), z, power)
-        fireworks.burst(x, y + 0.5, z, FIRE, 46, 21)
+        fire.blast(x, y + 0.8, z, 5 * power)
+        fireworks.burst(x, y + 0.5, z, FLAME, 110, 34, { other: LAMPLIGHT, life: 0.8, width: 0.2, tail: 0.12, weight: 14 })
+        confetti.burst(x, y + 1, z, reducedMotion ? 60 : touch ? 170 : 380, 44 * power)
+        if (!reducedMotion) {
+            fireworks.comets(x, y + 1, z, touch ? 5 : 7)
+            shock.burst(x, y, z, 17 * power)
+        }
+        physics.reshape(x, z, hole.r + 1)
         audio.boom()
         watch(x, y, z, 1)
         const near = Math.max(0, 1 - Math.hypot(groomer.position.x - x, groomer.position.z - z) / 60)
         shake = Math.min(1.5, shake + 0.25 + near)
         flash = Math.max(flash, near)
         groomer.blast(x, z, power, reducedMotion)
-        balls.blast(x, y, z, power)
-        boxes.blast(x, y, z, power)
+        things.blast(x, y, z, power)
         blade.blast(x, z, hole.r, spray)
         for (const t of forest.items) {
             const dx = t.x - x
             const dz = t.z - z
             const d = Math.hypot(dx, dz) || 1
-            if (d < 24) forest.hit(t, (dx / d) * (25 - d) * 0.8, (dz / d) * (25 - d) * 0.8, spray)
+            if (d > 24 || t.down) continue
+            const push = (25 - d) * 0.8
+            forest.hit(t, (dx / d) * push, (dz / d) * push, spray)
+            if (d < 9 * power) forest.fell(t, (dx / d) * push, (dz / d) * push)
         }
-        for (const gate of gates.items) {
-            const dx = gate.x - x
-            const dz = gate.z - z
-            const d = Math.hypot(dx, dz) || 1
-            if (d < 22) gates.hit(gate, (dx / d) * (16 - d) * 1.6, (dz / d) * (16 - d) * 1.6)
-        }
-        if (Math.hypot(TREE.x - x, TREE.z - z) < 17) balls.shed(30, (TREE.x - x) * 0.4, (TREE.z - z) * 0.4)
+        if (Math.hypot(TREE.x - x, TREE.z - z) < 17) things.shed(30, (TREE.x - x) * 0.4, (TREE.z - z) * 0.4)
         if (Math.abs(x) > 62) slide(z)
     }
     const launch = (x, y, z) => {
         fireworks.launch(x, y, z)
+        confetti.burst(x, y + 1, z, touch ? 120 : 260, 40)
         watch(x, y + 9, z, 3.4, 1)
         spray.puff(x, y, z, 30, 6, 1.2)
         audio.fwump(0.8)
@@ -212,20 +230,12 @@ async function main() {
         audio.unlock()
         audio.honk(on)
         groomer.horn = on ? 1 : 0
-        honkButton.setAttribute('aria-pressed', on)
         if (!on) return
         const { x, z } = groomer.position
         waves.push({ x, z, r: 0 })
-        seek = 2.6
-        for (const b of boxes.strays) setTimeout(() => {
-            if (b.home) return
-            boxes.hop(b)
-            spray.puff(b.p.x, b.p.y - b.h, b.p.z, 10, 3, 0.8)
-            audio.jingle(clamp((b.p.x - groomer.position.x) / 40, -1, 1))
-        }, Math.min(900, Math.hypot(b.p.x - x, b.p.z - z) * 12))
-        balls.honk(x, z)
+        things.honk(x, z)
         tree.honk()
-        if (Math.hypot(TREE.x - x, TREE.z - z) < 24) balls.shed(1)
+        if (Math.hypot(TREE.x - x, TREE.z - z) < 24) things.shed(1)
         if (Math.abs(x) > 40 && Math.abs(x) < 112) slide(z)
     }
     function spread(dt) {
@@ -236,7 +246,7 @@ async function main() {
                 const dx = t.x - wave.x
                 const dz = t.z - wave.z
                 const d = Math.hypot(dx, dz)
-                if (d < from || d >= wave.r) continue
+                if (t.down || d < from || d >= wave.r) continue
                 const push = 4.5 * (1 - d / 34)
                 forest.hit(t, (dx / (d || 1)) * push, (dz / (d || 1)) * push, spray)
             }
@@ -247,9 +257,6 @@ async function main() {
     /* Hands -------------------------------------------------------------- */
 
     const keys = new Set()
-    const pad = document.getElementById('pad')
-    const honkButton = document.getElementById('honk')
-    const bladeButton = document.getElementById('blade')
     const startButton = document.getElementById('start')
     const DRIVE = { ArrowUp: 'f', KeyW: 'f', ArrowDown: 'b', KeyS: 'b', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ShiftLeft: 'boost', ShiftRight: 'boost' }
     window.addEventListener('keydown', (e) => {
@@ -263,9 +270,10 @@ async function main() {
             return honk(true)
         }
         if (e.code === 'KeyB' && !e.repeat && started) moveBlade()
+        if (e.code === 'KeyM' && !e.repeat) audio.toggle()
+        if (e.code === 'KeyR' && !e.repeat && started) refresh()
         if (!DRIVE[e.code]) return
         keys.add(DRIVE[e.code])
-        if (!e.repeat) closeOutro()
         e.preventDefault()
     })
     window.addEventListener('keyup', (e) => {
@@ -276,47 +284,31 @@ async function main() {
         keys.clear()
         honk(false)
     })
-    honkButton.addEventListener('pointerdown', (e) => {
-        honkButton.setPointerCapture(e.pointerId)
-        honk(true)
-    })
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) honkButton.addEventListener(type, () => honk(false))
-    // Keyboard and assistive tech press it without a pointer
-    honkButton.addEventListener('click', (e) => {
-        if (e.detail) return
+    const toot = () => {
         honk(true)
         setTimeout(() => honk(false), 450)
-    })
-
-    // On the way down of the finger, not the way up: it is a lever, not a link
+    }
     const moveBlade = () => {
         if (!groomer.running || blade.backing) return
         audio.unlock()
         blade.toggle(audio)
-    }
-    bladeButton.addEventListener('pointerdown', moveBlade)
-    bladeButton.addEventListener('click', (e) => e.detail || moveBlade())
-    let shownBlade = ''
-    function showBlade() {
-        const label = blade.down ? 'Raise blade' : 'Drop blade'
-        const load = blade.load.toFixed(2)
-        if (shownBlade === label + load) return
-        shownBlade = label + load
-        if (bladeButton.textContent !== label) bladeButton.firstElementChild.textContent = label
-        bladeButton.style.setProperty('--load', load)
     }
 
     const pointers = new Map()
     let hold = null // a mouse held down: drive toward it
     let stick = null // a thumb: drive the way it is pushed, from wherever it landed
     const REACH = 54
-    const orbit = { yaw: 0, tilt: 0.31, zoom: 1, wantYaw: 0, wantTilt: 0.31, wantZoom: 1 }
+    const orbit = { yaw: 0, tilt: 0.44, zoom: 1, wantYaw: 0, wantTilt: 0.44, wantZoom: 1 }
+    const FAR = 4 // zoomed right out, the whole run from above
     let pinch = null
+    let tap = null // fingers down together, and how far they have moved: a tap honks, two fingers move the blade
+    let second = null // a finger put down while another drives: it can honk without stopping the machine
+    const still = (touch) => touch.moved < 14 && performance.now() - touch.at < 320
     const ring = document.getElementById('stick')
     const nub = ring.firstElementChild
     const showStick = () => {
-        ring.hidden = !stick
-        if (!stick) return
+        ring.hidden = !stick?.driving
+        if (ring.hidden) return
         ring.style.transform = `translate(${stick.x}px, ${stick.y}px)`
         nub.style.transform = `translate(${stick.dx}px, ${stick.dy}px)`
     }
@@ -326,12 +318,18 @@ async function main() {
     canvas.addEventListener('pointerdown', (e) => {
         canvas.setPointerCapture(e.pointerId)
         pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+        if (stick?.driving && !second) {
+            second = { id: e.pointerId, at: performance.now(), moved: 0 }
+            return
+        }
         const first = pointers.size === 1 && e.button === 0
+        if (first) tap = { at: performance.now(), moved: 0, fingers: 1, touch: e.pointerType !== 'mouse' }
+        else if (tap) tap.fingers = pointers.size
+        second = null
         hold = first && e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null
-        stick = first && !hold && started ? { x: e.clientX, y: e.clientY, dx: 0, dy: 0 } : null
+        stick = first && !hold && started ? { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, driving: false } : null
         pinch = null
         showStick()
-        closeOutro()
     })
     canvas.addEventListener('pointermove', (e) => {
         const p = pointers.get(e.pointerId)
@@ -340,6 +338,14 @@ async function main() {
         const dy = e.clientY - p.y
         p.x = e.clientX
         p.y = e.clientY
+        if (tap) tap.moved += Math.hypot(dx, dy)
+        if (second?.id === e.pointerId) {
+            second.moved += Math.hypot(dx, dy)
+            if (second.moved < 14) return
+            // Both fingers mean to look around
+            second = stick = null
+            showStick()
+        }
         if (hold) {
             hold.x = p.x
             hold.y = p.y
@@ -349,6 +355,7 @@ async function main() {
             stick.dx = p.x - stick.x
             stick.dy = p.y - stick.y
             const far = Math.hypot(stick.dx, stick.dy)
+            if (far > 6) stick.driving = true
             if (far > REACH) {
                 // The base is towed along, so turning back is always a short move
                 const over = 1 - REACH / far
@@ -364,77 +371,45 @@ async function main() {
         if (pointers.size === 2) {
             const [a, b] = [...pointers.values()]
             const d = Math.hypot(a.x - b.x, a.y - b.y)
-            if (pinch) orbit.wantZoom = clamp((orbit.wantZoom * pinch) / d, 0.55, 2)
+            if (pinch) orbit.wantZoom = clamp((orbit.wantZoom * pinch) / d, 0.6, FAR)
             pinch = d
         }
     })
     const letGo = (e) => {
         pointers.delete(e.pointerId)
-        hold = stick = pinch = null
+        const lifted = e.type === 'pointerup'
+        if (second?.id === e.pointerId) {
+            if (lifted && still(second)) toot()
+            second = null
+            return
+        }
+        hold = stick = pinch = second = null
         showStick()
+        if (pointers.size) return
+        if (lifted && started && tap?.touch && still(tap)) {
+            if (tap.fingers === 1) toot()
+            else if (tap.fingers === 2) moveBlade()
+        }
+        tap = null
     }
     canvas.addEventListener('pointerup', letGo)
     canvas.addEventListener('pointercancel', letGo)
     canvas.addEventListener('wheel', (e) => {
         e.preventDefault()
-        orbit.wantZoom = clamp(orbit.wantZoom * Math.exp(e.deltaY * 0.0012), 0.55, 2)
+        orbit.wantZoom = clamp(orbit.wantZoom * Math.exp(e.deltaY * 0.0012), 0.6, FAR)
     }, { passive: false })
 
     /* Controls ----------------------------------------------------------- */
 
-    const status = document.getElementById('status')
-    const viewButton = document.getElementById('view')
-    let aloft = false
-    viewButton.addEventListener('click', () => {
-        aloft = !aloft
-        viewButton.setAttribute('aria-pressed', aloft)
-    })
     let snowing = null
-    document.getElementById('fresh').addEventListener('click', () => (snowing ??= 0))
-    audio.bindToggle(document.getElementById('sound'))
+    const refresh = () => (snowing ??= 0)
+    if (!touch) document.getElementById('keys').textContent = 'Arrow keys drive. H honks. B moves the blade.'
 
-    /* The errand --------------------------------------------------------- */
-
-    const HOME = 11 // metres from the tree
-    const TOTAL = boxes.strays.length
     let started = false
-    let finished = false
-    let delivered = 0
-    let clock = 0
-    let seek = 0
-    const marks = Array.from({ length: TOTAL }, () => document.getElementById('marks').appendChild(Object.assign(document.createElement('i'), { hidden: true })))
-    const tally = () => {
-        clearTimeout(aside)
-        status.textContent = `${delivered} of ${TOTAL} home`
-    }
-    // A word about the machine, then back to the score
-    let aside = 0
-    const say = (text) => {
-        tally()
-        status.textContent = text
-        aside = setTimeout(tally, 2600)
-    }
-    const outroCard = document.getElementById('outro')
-    let outro = false
-    function closeOutro() {
-        if (!outro) return
-        outro = false
-        outroCard.hidden = true
-        pad.hidden = false
-    }
-    document.getElementById('again').addEventListener('click', () => {
-        closeOutro()
-        snowing ??= 0
-    })
-
     function begin() {
         if (started || startButton.disabled) return
         started = true
         document.getElementById('intro').hidden = true
-        document.body.classList.add('is-playing')
-        document.getElementById('strip').inert = false
-        pad.hidden = false
-        status.textContent = touch ? 'Drag to drive' : 'Arrow keys drive, B moves the blade, H honks'
         audio.unlock()
         audio.whenReady(() => audio.crank())
         setTimeout(() => {
@@ -443,64 +418,15 @@ async function main() {
     }
     startButton.addEventListener('click', begin)
 
-    let rolling = false
-    function deliver() {
-        if (!rolling && groomer.combed > 4) {
-            rolling = true
-            tally()
-        }
-        for (const b of boxes.strays) {
-            if (Math.hypot(b.p.x - TREE.x, b.p.z - TREE.z) > HOME) continue
-            b.home = true
-            delivered++
-            tally()
-            audio.home(delivered)
-            tree.honk()
-            fireworks.burst(b.p.x, b.p.y + 5, b.p.z, RED, 90, 9)
-            if (delivered === TOTAL) finish()
-        }
-    }
-
-    function finish() {
-        finished = true
-        const time = `${Math.floor(clock / 60)}:${String(Math.floor(clock % 60)).padStart(2, '0')}`
-        document.getElementById('time').textContent = time
-        setTimeout(() => {
-            if (!finished) return
-            outro = true
-            outroCard.hidden = false
-            pad.hidden = true
-        }, 1800)
-        tree.honk(14)
-        const y = height(TREE.x, TREE.z)
-        fireworks.launch(TREE.x - 12, y, TREE.z - 4, 34)
-        fireworks.launch(TREE.x + 13, y, TREE.z - 4, 34)
-        watch(TREE.x, y + 9, TREE.z, 6, 1)
-    }
-
-    /** Arrows to the presents still out there: above them, or at the edge of the screen */
-    function point(dt) {
-        seek = Math.max(0, seek - dt)
-        const strays = seek ? boxes.strays : []
-        const w = window.innerWidth
-        const h = window.innerHeight
-        const foot = h - 60
-        marks.forEach((mark, i) => {
-            const b = strays[i]
-            mark.hidden = !b
-            if (!b) return
-            ndc.copy(b.p).setY(b.p.y + b.h * 2.4).project(camera)
-            const behind = ndc.z > 1 ? -1 : 1
-            const x = (ndc.x * behind * 0.5 + 0.5) * w
-            const y = (0.5 - ndc.y * behind * 0.5) * h
-            const inside = behind > 0 && x > 30 && x < w - 30 && y > 76 && y < foot
-            const cy = (foot + 50) / 2
-            const dx = x - w / 2
-            const dy = y - cy
-            const fit = inside ? 1 : Math.min((w / 2 - 34) / Math.abs(dx || 1), (cy - 80) / Math.abs(dy || 1))
-            const angle = inside ? Math.PI / 2 : Math.atan2(dy, dx)
-            mark.style.transform = `translate(${w / 2 + dx * fit}px, ${cy + dy * fit}px) rotate(${angle}rad)`
-        })
+    function refill() {
+        groom.clear()
+        craters.length = 0
+        groomer.combed = 0
+        blade.reset()
+        physics.reshapeAll()
+        things.reset(groomer.position)
+        tree.settled = false
+        forest.refresh()
     }
 
     /* Every frame -------------------------------------------------------- */
@@ -509,10 +435,7 @@ async function main() {
     const wantFocus = new THREE.Vector3()
     const wantCamera = new THREE.Vector3()
     const ndc = new THREE.Vector3()
-    const nrm = new THREE.Vector3()
     let intro = 1 // 1 = title framing, 0 = following the machine
-    let liftMix = 0
-    let outroMix = 0
     let bladeMix = 0
     let clearance = 0
     let distance = 0
@@ -556,75 +479,59 @@ async function main() {
         return { throttle: 0, steer: 0 }
     }
 
-    function collide(dt) {
+    /** Things that do not move, or not until they are hit hard enough */
+    function collide(dt, throttle) {
         const p = groomer.position
         const vel = groomer.velocity
         hitCooldown -= dt
+        const knock = (speed) => {
+            if (speed < 2 || hitCooldown > 0) return
+            audio.knock()
+            groomer.pitch.velocity += 1.2
+            shake = Math.max(shake, speed * 0.02)
+            hitCooldown = 0.3
+        }
         for (const solid of solids) {
-            for (const end of [1.6, -1.6]) {
-                const cx = p.x + groomer.forwardX * end
-                const cz = p.z + groomer.forwardZ * end
-                const dx = cx - solid.x
-                const dz = cz - solid.z
-                const d = Math.hypot(dx, dz)
-                const reach = solid.r + 1.7
-                if (d >= reach) continue
-                const nx = dx / d
-                const nz = dz / d
-                p.x += nx * (reach - d)
-                p.z += nz * (reach - d)
-                const into = vel.x * nx + vel.z * nz
-                if (into < 0) {
-                    vel.x -= nx * into * 1.35
-                    vel.z -= nz * into * 1.35
-                    if (into < -2 && hitCooldown < 0) {
-                        audio.knock()
-                        groomer.pitch.velocity += 1.2
-                        hitCooldown = 0.3
-                    }
-                }
+            if (p.y > height(solid.x, solid.z) + (solid.top ?? 9)) continue
+            const speed = block(groomer, solid)
+            if (speed > 1 && solid.gun) refresh()
+            knock(speed)
+        }
+        for (const item of forest.items) {
+            if (item.down || Math.abs(item.x - p.x) > 8 || Math.abs(item.z - p.z) > 8 || p.y > item.y + 5 * item.scale) continue
+            const strength = forest.strength(item)
+            const speed = block(groomer, forest.solid(item), strength)
+            // Leaning on it for a moment does it too, so no pine can pin the machine
+            item.strain = Math.max(0, (item.strain ?? 0) + (speed >= 0 && throttle ? 2 : -1) * dt)
+            const gives = !item.town && item.strain > 0.3
+            if (speed > strength || gives) {
+                item.strain = 0
+                const k = Math.sign(throttle || 1) * 6
+                const [px, pz] = speed > strength ? [vel.x, vel.z] : [groomer.forwardX * k, groomer.forwardZ * k]
+                forest.hit(item, px, pz, spray)
+                forest.fell(item, px, pz)
+                audio.snap(item.scale)
+                vel.multiplyScalar(1 - 0.09 * item.scale)
+                groomer.roll.velocity += (Math.random() - 0.5) * 1.5 * item.scale
+                shake = Math.max(shake, 0.12 * item.scale)
+                continue
+            }
+            if (speed > 0.8 && forest.hit(item, vel.x * 0.4, vel.z * 0.4, spray)) audio.rustle()
+            if (item.town && speed > 3) things.shed(3, vel.x * 0.3, vel.z * 0.3)
+            knock(speed)
+        }
+        // A big snowball or an avalanche takes trees with it
+        for (const t of [...things.boulders, ...things.kinds.ball.list]) {
+            if (t.gone || t.off || t.resting || t.scale < 0.8) continue
+            const speed = Math.hypot(t.was.x, t.was.z)
+            if (speed < 5) continue
+            for (const item of forest.items) {
+                if (item.down || Math.abs(item.x - t.p.x) > 3 || Math.hypot(item.x - t.p.x, item.z - t.p.z) > t.scale + 0.5) continue
+                if (forest.hit(item, t.was.x, t.was.z, spray)) audio.rustle()
+                if (speed * t.scale > forest.strength(item) * 2.4 && forest.fell(item, t.was.x, t.was.z)) audio.snap(item.scale)
             }
         }
-        const near = (x, z, r) => {
-            for (const end of [1.8, -1.4]) {
-                if (Math.hypot(p.x + groomer.forwardX * end - x, p.z + groomer.forwardZ * end - z) < r) return true
-            }
-            return false
-        }
-        for (const tree of forest.items) {
-            const touching = Math.abs(tree.x - p.x) < 6 && Math.abs(tree.z - p.z) < 6 && near(tree.x, tree.z, 1.5 + tree.scale * 0.7)
-            if (touching && !tree.touching && vel.length() > 0.8) {
-                if (forest.hit(tree, vel.x, vel.z, spray)) audio.rustle()
-                vel.multiplyScalar(0.9)
-            } else if (touching) {
-                // Held down while the machine is on top of it
-                tree.lx.velocity += vel.x * 2.4 * dt
-                tree.lz.velocity += vel.z * 2.4 * dt
-                tree.awake = true
-            }
-            tree.touching = touching
-        }
-        for (const gate of gates.items) {
-            const touching = near(gate.x, gate.z, 2.5)
-            if (touching && !gate.touching && gates.hit(gate, vel.x, vel.z)) {
-                audio.twang()
-                vel.multiplyScalar(0.96)
-            }
-            gate.touching = touching
-        }
-        for (const ball of balls.items) {
-            if (ball.asleep || ball.held || ball.v.lengthSq() < 4) continue
-            for (const tree of forest.items) {
-                if (Math.hypot(ball.p.x - tree.x, ball.p.z - tree.z) < ball.r + 0.4 && !tree.struck) {
-                    tree.struck = 0.6
-                    if (forest.hit(tree, ball.v.x, ball.v.z, spray)) audio.rustle()
-                }
-            }
-            for (const gate of gates.items) {
-                if (Math.hypot(ball.p.x - gate.x, ball.p.z - gate.z) < ball.r + 1 && gates.hit(gate, ball.v.x * 0.6, ball.v.z * 0.6)) audio.twang()
-            }
-        }
-        for (const tree of forest.items) if (tree.struck) tree.struck = Math.max(0, tree.struck - dt)
+        groomer.sync()
     }
 
     let sprayDebt = 0
@@ -667,10 +574,10 @@ async function main() {
     function moveCamera(dt) {
         const { position: p, velocity } = groomer
         intro = damp(intro, started ? 0 : 1, started ? 1.3 : 100, dt)
-        liftMix = damp(liftMix, aloft ? 1 : 0, 2.4, dt)
         // Look over the cab at what the blade is holding
         bladeMix = damp(bladeMix, blade.down ? 1 : 0, 2, dt)
-        outroMix = damp(outroMix, outro && !aloft ? 1 : 0, 1.6, dt)
+        // Zooming out climbs as well, until you are looking down on what you have drawn
+        const high = smoothstep(1.3, FAR, orbit.zoom)
         for (const [value, want] of [['yaw', 'wantYaw'], ['tilt', 'wantTilt'], ['zoom', 'wantZoom']]) orbit[value] = damp(orbit[value], orbit[want], 9, dt)
 
         // Look a little ahead of where the machine is going
@@ -679,12 +586,6 @@ async function main() {
         const phone = stage.portrait && window.innerWidth < 600 // the panel takes the bottom third
         const short = window.innerHeight < 480 // a phone on its side: leave room for the panel
         if (intro > 0.001) wantFocus.lerp(ndc.set(0, height(0, titleZ) + (short ? -1.4 : phone ? -4.4 : 1.6), titleZ), intro)
-        if (liftMix > 0.001) {
-            // The whole run from above, sliding along if the machine is up on the cliffs
-            const ox = p.x - clamp(p.x, -42, 42)
-            const oz = p.z - clamp(p.z, -40, 45)
-            wantFocus.lerp(ndc.set(ox, ox || oz ? height(ox, oz + 2) * 0.5 : 0, oz + 2), liftMix * 0.86)
-        }
         if (groomer.returned) {
             // Cut rather than fly the camera across the whole map
             groomer.returned = false
@@ -694,19 +595,16 @@ async function main() {
         // Pull back and lean toward an explosion or a display, then settle again
         event.pull = Math.max(0, event.pull - dt * 0.6)
         event.mix = damp(event.mix, Math.min(1, event.pull * 1.6), event.pull ? 4.5 : 1.6, dt)
-        event.tip = damp(event.tip, event.pull && !aloft ? event.sky : 0, 2.2, dt)
-        if (event.mix > 0.001) wantFocus.lerp(ndc.set(event.x, event.y, event.z), event.mix * 0.42 * (1 - liftMix))
-        // The last picture: tree, fireworks, and clean snow below for the words
-        if (outroMix > 0.001) wantFocus.lerp(ndc.set(TREE.x + (stage.portrait ? 1 : -6), height(TREE.x, TREE.z) + (stage.portrait ? 1 : 4), TREE.z + 6), outroMix)
+        event.tip = damp(event.tip, event.pull ? event.sky : 0, 2.2, dt)
+        if (event.mix > 0.001) wantFocus.lerp(ndc.set(event.x, event.y, event.z), event.mix * 0.42)
         focus.lerp(wantFocus, 1 - Math.exp(-4.2 * dt))
 
-        const follow = (stage.portrait ? 33 : 26) + Math.min(9, Math.abs(groomer.speed) * 0.42)
+        const follow = (stage.portrait ? 30 : 23) + Math.min(8, Math.abs(groomer.speed) * 0.36)
         const titleDistance = phone ? 69 : stage.portrait ? 60 : Math.max(short ? 54 : 46, 88 / camera.aspect)
-        const above = 88 * Math.max(1, 1.25 / camera.aspect)
-        distance = lerp(lerp(follow * orbit.zoom, titleDistance, intro) + event.mix * 13 * (1 - intro * 0.6), above, liftMix)
-        distance = lerp(distance, stage.portrait ? 62 : 46, outroMix)
-        const tilt = lerp(lerp(lerp(orbit.tilt + 0.26 * bladeMix * (1 - smoothstep(0.5, 0.9, orbit.tilt)), 0.19, intro), 0.13, Math.max(event.tip * 0.8, outroMix)), 1.22, liftMix)
-        const yaw = orbit.yaw * (1 - liftMix) * (1 - outroMix)
+        distance = lerp(follow * orbit.zoom, titleDistance, intro) + event.mix * 11 * (1 - intro * 0.6)
+        const lean = orbit.tilt + 0.2 * bladeMix * (1 - smoothstep(0.55, 0.95, orbit.tilt))
+        const tilt = lerp(lerp(lerp(lean, 1.2, high), 0.19, intro), 0.15, event.tip * 0.85)
+        const yaw = orbit.yaw * (1 - high)
         wantCamera.set(Math.sin(yaw) * Math.cos(tilt), Math.sin(tilt), Math.cos(yaw) * Math.cos(tilt)).multiplyScalar(distance).add(focus)
         // Rise over any cliff standing between the camera and the machine
         let rise = 0
@@ -727,7 +625,7 @@ async function main() {
         camera.lookAt(focus)
 
         // Keep the shadow map on what is in view, snapped so shadows do not crawl
-        const span = lerp(lerp(46, 62, intro), 100, liftMix)
+        const span = lerp(lerp(42, 62, intro), 90, high)
         const cam = sun.shadow.camera
         if (Math.abs(cam.right - span) > 0.5) {
             cam.left = cam.bottom = -span
@@ -738,16 +636,16 @@ async function main() {
         }
         const texel = (span * 2) / sun.shadow.mapSize.x
         const snap = Math.max(texel * 8, 1)
-        sun.target.position.set(Math.round(focus.x / snap) * snap, Math.round(focus.y / snap) * snap, Math.round((focus.z - 12 * (1 - liftMix)) / snap) * snap)
+        sun.target.position.set(Math.round(focus.x / snap) * snap, Math.round(focus.y / snap) * snap, Math.round((focus.z - 10 * (1 - high)) / snap) * snap)
         sun.position.copy(sun.target.position).addScaledVector(SUN, 200)
-        sky.position.copy(camera.position)
+        day.sky.position.copy(camera.position)
     }
 
     stage.onResize((w, h) => {
         const pixels = (h * stage.pixelRatio) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))
         spray.material.uniforms.uScale.value = pixels
         flakes.uniforms.uScale.value = pixels
-        fireworks.uniforms.uScale.value = pixels
+        for (const part of [halos, smoke, jet]) part.uniforms.uScale.value = pixels
     })
 
     // Turned round on the start screen: comb the name again to fit
@@ -763,28 +661,54 @@ async function main() {
         groomer.returned = true
     })
 
+    /** The hour, and every lamp that depends on it */
+    function light(dt, time) {
+        day.update(dt, time, started && !reducedMotion)
+        const night = air.uNight.value
+        document.body.classList.toggle('is-night', night > 0.6)
+        const flicker = reducedMotion ? 1 : 0.94 + 0.06 * Math.sin(time * 9) * Math.sin(time * 5.3)
+        for (const material of lampMaterials) material.emissiveIntensity = 0.8 + 3.4 * night
+        things.lanterns.forEach((t, i) => pools[i].set(t.p.x, t.p.z, 9, t.gone ? 0 : (0.12 + 0.95 * night) * flicker))
+        pools[8].w = 0.1 + 0.8 * night
+        pools[9].w = 0.05 + 0.5 * night
+        const flame = fire.brightest
+        if (flame) pools[10].set(flame.mesh.position.x, flame.mesh.position.z, 26, 2.2 * (1 - flame.age))
+        else pools[10].w = 0
+        for (const lamp of halos.lamps) if (lamp.t) lamp.hidden = lamp.t.gone
+        halos.update()
+        snowUniforms.uHead.value.set(groomer.position.x + groomer.forwardX * 1.5, groomer.position.z + groomer.forwardZ * 1.5, groomer.forwardX, groomer.forwardZ)
+        snowUniforms.uHeadOn.value = groomer.running ? night * night * 1.5 : 0
+        fan.rotation.z = -time * (snowing === null ? 9 : 26)
+        jet.uniforms.uForce.value = damp(jet.uniforms.uForce.value, snowing === null ? 1 : 1.9, 3, dt)
+    }
+
     let beat = 0
     function update(dt, time) {
         // Shadows at half rate are not noticed. Steering at half rate is.
         if (touch) renderer.shadowMap.needsUpdate = (beat++ & 1) === 0
         const input = blade.drive(command())
-        if (started && !finished) clock += dt
-
+        const jumped = groomer.returned
         groomer.update(dt, input)
-        collide(dt)
-        blade.update(dt, input, { spray, audio, say })
-        showBlade()
-        balls.update(dt, { groomer, map: groom, spray, audio })
-        boxes.update(dt, { groomer, balls, spray, audio, explode, launch })
+        collide(dt, input.throttle)
+        // Pushing things is work
+        groomer.velocity.multiplyScalar(Math.exp(-Math.min(2.4, physics.burden() * 0.14) * dt))
+        blade.update(dt, input, { spray, audio })
+
+        physics.drive(groomer, jumped || groomer.returned)
+        physics.step(dt)
+        physics.shrug(dt, groomer)
+        things.update(dt, { groomer, map: groom, spray, audio, explode, launch })
         spread(dt)
-        deliver()
         slideRest -= dt
-        forest.update(dt)
-        tree.update(dt, time, balls)
+        forest.update(dt, groomer)
+        tree.update(dt, time, things)
+        fire.update(dt)
+        shock.update(dt)
+        confetti.update(dt)
+        light(dt, time)
         fireworks.update(dt, audio)
         flash = damp(flash, 0, 11, dt)
         renderer.toneMappingExposure = 1 + (reducedMotion ? 0 : flash * 0.55)
-        gates.update(dt, groomer)
         if (!reducedMotion) lift.update(dt, time)
         throwSnow(dt, input)
         spray.update(dt)
@@ -797,18 +721,7 @@ async function main() {
             snowUniforms.uFresh.value = smoothstep(0.5, 2.8, snowing)
             if (snowing > 2.9 && handled !== 1) {
                 handled = 1
-                groom.clear()
-                craters.length = 0
-                groomer.combed = 0
-                boxes.reset()
-                tree.settled = false
-                balls.reset()
-                gates.reset()
-                blade.reset()
-                forest.refresh()
-                delivered = clock = 0
-                finished = false
-                tally()
+                refill()
             }
             if (snowing > 2.95) snowUniforms.uFresh.value = 0
             if (snowing > 4) {
@@ -821,11 +734,10 @@ async function main() {
         flakes.uniforms.uTime.value = reducedMotion ? 0 : time
         flakes.uniforms.uCenter.value.copy(camera.position).lerp(focus, 0.5)
         moveCamera(dt)
-        point(dt)
-        audio.drive({ speed: groomer.speed, throttle: input.throttle, grounded: groomer.grounded, lift: liftMix, load: blade.load, spin: groomer.spin })
+        audio.drive({ speed: groomer.speed, throttle: input.throttle, grounded: groomer.grounded, lift: smoothstep(1.3, FAR, orbit.zoom), load: blade.load, spin: groomer.spin })
     }
 
-    if (import.meta.env.DEV) window.__app = { begin, status, audio, gates, blade, heaps, stage, groomer, groom, balls, boxes, forest, tree, fireworks, craters, orbit, normalAt, nrm, set aloft(v) { aloft = v } }
+    if (import.meta.env.DEV) window.__app = { begin, audio, blade, heaps, stage, groomer, groom, things, physics, confetti, forest, tree, fireworks, fire, craters, orbit, day, solids, height, block, refresh }
     // Land the camera before the first frame rather than sliding into place
     for (let i = 0; i < 60; i++) moveCamera(0.1)
     if (reducedMotion) lift.update(0.01, 0)

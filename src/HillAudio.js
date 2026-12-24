@@ -120,18 +120,23 @@ export default class HillAudio extends Audio {
         setTimeout(() => this.burst({ gain: 0.6, freq: 700, to: 90, decay: 0.45 }), 600)
     }
 
-    /** Sleigh bells, a step higher for each present that is home */
-    home(count) {
-        const root = 1320 * 2 ** ([0, 4, 7][count - 1] / 12)
-        for (let i = 0; i < 5; i++) {
-            setTimeout(() => {
-                for (const ratio of [1, 2.76, 5.4]) this.tone({ freq: root * ratio, gain: 0.07 / ratio, decay: 0.5 / Math.sqrt(ratio) })
-            }, i * 110)
-        }
+    /** Something was hit. `force` runs from 0 to 1. */
+    hit(sound, force) {
+        const pan = Math.random() * 0.4 - 0.2
+        if (sound === 'clank') {
+            for (const ratio of [1, 2.3, 3.9]) this.tone({ freq: 540 * ratio, gain: (0.02 + 0.07 * force) / ratio, decay: 0.28 / Math.sqrt(ratio), type: 'triangle', pan })
+            this.burst({ gain: 0.2 * force, freq: 2200, to: 700, decay: 0.05, pan })
+        } else if (sound === 'crack') {
+            this.burst({ gain: 0.1 + 0.4 * force, freq: 5200, to: 1500, decay: 0.05, type: 'bandpass', q: 2, pan })
+            this.tone({ freq: 1500 + Math.random() * 1300, gain: 0.03 + 0.05 * force, decay: 0.12, pan })
+        } else this[sound](force)
     }
 
-    jingle(pan) {
-        for (const f of [2100, 2900]) this.tone({ freq: f, gain: 0.035, decay: 0.3, pan })
+    /** A trunk going */
+    snap(size) {
+        this.burst({ gain: 0.55, freq: 3200, to: 300, decay: 0.09 })
+        setTimeout(() => this.burst({ gain: 0.4, freq: 1500, to: 200, decay: 0.16 }), 60)
+        setTimeout(() => this.fwump(0.35 + size * 0.3), 750)
     }
 
     honk(on) {
